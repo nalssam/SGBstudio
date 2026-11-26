@@ -1,0 +1,7 @@
+node_modules/
+# 시험해 볼 실제 평가계획서를 두는 곳(저장소에 올리지 않는다)
+samples/
+.DS_Store
+*.log
+# 빌드 결과(node tools/build.mjs로 만든다)
+dist/

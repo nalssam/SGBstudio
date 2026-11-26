@@ -1,0 +1,216 @@
+/* AI 다듬기(교과): 학생마다 다른 문장으로.
+   같은 초안(같은 수준)을 받은 학생들을 한 묶음으로 보내 '학생 수만큼 서로 다른 글'을 받는다. 학생 번호는 보내지 않는다.
+   받은 글에 다른 학생과 같거나 거의 같은 문장이 있으면 그 글만 다시 받는다. */
+(function (root) {
+  'use strict';
+  const S = (root.SGB = root.SGB || {});
+  const P = (S.polish = {});
+  const K = S.ko;
+
+  // 문장 비교용: 띄어쓰기와 문장부호를 뺀 글
+  const norm = (s) => String(s || '').replace(/[\s.,·!?'"“”‘’()[\]~\-]/g, '');
+  P.norm = norm;
+  // 글 → 견줄 문장들(너무 짧은 조각은 뺀다)
+  const sentencesOf = (text) => K.splitSentences(text).map(norm).filter((x) => x.length >= 6);
+  P.sentencesOf = sentencesOf;
+  // 두 글자씩 끊어 본 닮은 정도(0~1)
+  const gramsOf = (n) => { const g = new Set(); for (let i = 0; i < n.length - 1; i += 1) g.add(n.slice(i, i + 2)); return g; };
+  const dice = (x, y) => {
+    if (!x.size || !y.size) return 0;
+    let n = 0;
+    for (const k of x) if (y.has(k)) n += 1;
+    return (2 * n) / (x.size + y.size);
+  };
+  const alike = (a, b) => dice(gramsOf(norm(a)), gramsOf(norm(b)));
+  P.alike = alike;
+  // 거의 같은 문장: 낱말 한두 개만 다르고 첫머리나 끝이 같다(말의 차례를 바꾼 문장은 다른 문장으로 본다)
+  const EDGE = 8;
+  const closeTo = (n, g, x) => (n.slice(0, EDGE) === x.n.slice(0, EDGE) || n.slice(-EDGE) === x.n.slice(-EDGE)) && dice(g, x.g) >= 0.9;
+  P.tooClose = (a, b) => { const n = norm(a); const m = norm(b); return n === m || closeTo(n, gramsOf(n), { n: m, g: gramsOf(m) }); };
+
+  // 단계 어조별 표현. 같은 단계 안에서 골고루 바꿔 쓰게 한다(뜻이 다른 단계로 넘어가지 않는 말만).
+  const PALETTE = {
+    top: '스스로, 능숙하게, 정확하게, 막힘없이, 깊이 있게 / ~하는 능력이 뛰어남, ~이 돋보임, ~을 잘 해냄',
+    plain: '바르게, 알맞게, 충실하게, 잘 / ~할 수 있음, ~을 잘함, ~을 해냄',
+    partial: '대체로, 어느 정도, 기본적인 내용을, 큰 어려움 없이 / ~을 대체로 해냄, ~하는 편임',
+    weak: '부분적으로, 일부, 조금씩 / ~하려고 노력함, ~을 익혀 가는 중임',
+    low: '도움을 받아, 안내에 따라, 차근차근 / ~하려고 노력함, ~하는 데 도움이 필요함, ~을 익혀 가는 중임',
+  };
+  P.PALETTE = PALETTE;
+
+  // cells: [{ sid, subject, no, basis, labels }] → 같은 과목·같은 초안끼리 묶는다
+  P.groups = (cells) => {
+    const map = new Map();
+    for (const c of cells) {
+      const key = c.sid + '\u0001' + c.basis;
+      let g = map.get(key);
+      if (!g) { g = { sid: c.sid, subject: c.subject, basis: c.basis, labels: c.labels || [], cells: [] }; map.set(key, g); }
+      g.cells.push(c);
+    }
+    return Array.from(map.values());
+  };
+
+  // 한 번에 받을 글의 양(글자 수)을 넘지 않게 요청 단위로 나눈다. 큰 묶음은 여러 요청에 걸친다.
+  P.pack = (groups, budget) => {
+    const max = budget || 2000;
+    const reqs = [];
+    let cur = [];
+    let size = 0;
+    const flush = () => { if (cur.length) reqs.push(cur); cur = []; size = 0; };
+    for (const g of groups) {
+      const one = g.basis.length + 16;
+      let rest = g.cells;
+      while (rest.length) {
+        const room = Math.floor((max - size) / one);
+        if (room < 1 && cur.length) { flush(); continue; }
+        const n = Math.max(1, Math.min(rest.length, room));
+        cur.push({ g, cells: rest.slice(0, n) });
+        size += n * one;
+        rest = rest.slice(n);
+        if (size + 40 >= max) flush();
+      }
+    }
+    flush();
+    return reqs;
+  };
+
+  // 지시문. ctx: { classLine, labels, tones, len, limit, avoid(part) → [피할 문장] }
+  P.prompt = (parts, ctx) => {
+    const input = {};
+    parts.forEach((p, i) => {
+      const row = { 과목: p.g.subject, 초안: p.g.basis, 개수: p.cells.length };
+      if (p.g.labels && p.g.labels.length) row.수준 = p.g.labels;
+      const avoid = ctx.avoid ? ctx.avoid(p) : [];
+      if (avoid.length) row['피할 문장'] = avoid;
+      input['g' + (i + 1)] = row;
+    });
+    const palette = (ctx.labels || []).map((label, i) => (PALETTE[(ctx.tones || [])[i]] ? `  · ${label}: ${PALETTE[ctx.tones[i]]}` : null)).filter(Boolean);
+    return [
+      "[작업] 과목별 '성취수준 및 특기사항' 초안을 학생마다 다른 문장으로 다듬기",
+      `[학급] ${ctx.classLine}`,
+      ctx.labels && ctx.labels.length ? `[단계] ${ctx.labels.join(' > ')} (왼쪽이 가장 높은 단계)` : null,
+      `[분량] ${ctx.len || '글마다 초안과 비슷한 길이'}${ctx.limit ? ', ' + ctx.limit : ''}. 초안보다 길어지지 않게 합니다.`,
+      '[방법]',
+      "- 묶음마다 '초안'을 바탕으로 '개수'만큼의 글을 씁니다. 글 하나가 학생 한 명의 것입니다.",
+      '- 모든 글은 초안과 뜻이 같고 드러나는 수준도 같아야 합니다. 초안에 없는 활동이나 사실을 더하지 않습니다.',
+      '- 어느 두 글에도 똑같은 문장이 있으면 안 됩니다(다른 묶음의 글과도 마찬가지). 글마다 문장을 잇거나 나누는 방식, 말의 차례, 서술어, 꾸미는 말을 달리합니다.',
+      "- '수준'은 평가 항목별 단계입니다. 그 단계에 어울리는 표현을 아래에서 고루 골라 쓰고, 다른 단계처럼 읽히게 쓰지 않습니다.",
+      ...palette,
+      "- '피할 문장'에 적힌 문장은 그대로 다시 쓰지 않습니다.",
+      '[입력]',
+      JSON.stringify(input),
+      "[출력] {\"g1\":[\"글\",\"글\"],\"g2\":[\"글\"]} 형태의 JSON만 출력합니다. 묶음마다 배열의 길이는 '개수'와 같아야 합니다.",
+    ].filter((x) => x != null).join('\n');
+  };
+
+  // cells를 다듬는다.
+  //  others: { 과목 id: [이번에 다듬지 않는 학생들의 글] } — 그 글과도 같은 문장이 나오지 않게 한다
+  //  apply(cell, 글): 받은 글을 넣는다(받는 대로 바로 부른다)
+  //  → { done, failed, dup(같은 문장이 남은 글 수), calls }
+  P.run = async ({ cells, others, ctx, apply, signal, onProgress, onWait, budget, chat, gap, workers, rounds }) => {
+    const A = S.ai;
+    const ask = chat || A.chatRetry;
+    const wait = gap == null ? 400 : gap;
+    const used = new Map(); // 과목 → 쓴 문장(견줄 꼴)
+    const seen = new Map(); // 과목 → 쓴 문장 [{ raw 본디 꼴, n 견줄 꼴, g 두 글자 조각 }]
+    const bag = (m, sid, make) => { if (!m.has(sid)) m.set(sid, make()); return m.get(sid); };
+    const remember = (sid, text) => {
+      const u = bag(used, sid, () => new Set());
+      const list = bag(seen, sid, () => []);
+      for (const s of K.splitSentences(text)) { const n = norm(s); if (n.length >= 6 && !u.has(n)) { u.add(n); list.push({ raw: s, n, g: gramsOf(n) }); } }
+    };
+    // 이 글에 다른 학생의 글과 같거나 거의 같은 문장이 있는가
+    const clashes = (sid, text) => {
+      const u = bag(used, sid, () => new Set());
+      const list = bag(seen, sid, () => []);
+      for (const s of K.splitSentences(text)) {
+        const n = norm(s);
+        if (n.length < 6) continue;
+        if (u.has(n)) return true;
+        const g = gramsOf(n);
+        if (list.some((x) => closeTo(n, g, x))) return true;
+      }
+      return false;
+    };
+    for (const sid in others || {}) for (const t of others[sid]) remember(sid, t);
+    // 이 묶음의 초안과 닮은 문장 가운데 가장 최근 것부터 12개(피할 문장으로 알려 준다)
+    const avoid = (part) => {
+      const list = seen.get(part.g.sid) || [];
+      const base = K.splitSentences(part.g.basis).map((b) => gramsOf(norm(b)));
+      const out = [];
+      for (let i = list.length - 1; i >= 0 && out.length < 12; i -= 1) if (base.some((b) => dice(b, list[i].g) >= 0.45)) out.push(list[i].raw);
+      return out;
+    };
+    const total = cells.length;
+    const stat = { done: 0, failed: 0, dup: 0, calls: 0 };
+    const tick = () => { if (onProgress) onProgress(stat.done, total); };
+    const stopped = () => signal && signal.aborted;
+    const maxRounds = rounds || 3;
+    let halt = null; // 한 과목에서 오류가 나면 다른 과목도 다음 요청부터 멈춘다
+    let cap = budget || 2000; // 한 번에 받을 글의 양. 답이 잘리면 줄이고, 그 뒤의 과목들도 줄인 크기로 받는다
+    let open = () => {};
+    const gate = new Promise((res) => { open = res; });
+
+    // 과목 하나를 처음부터 끝까지(겹치는 글은 다음 차례에 다시)
+    const runSubject = async (mine) => {
+      let pending = mine;
+      for (let round = 0; round < maxRounds && pending.length; round += 1) {
+        const again = [];
+        let cut = 0; // 잘린 요청이 받으려던 글의 양
+        for (const parts of P.pack(P.groups(pending), cap)) {
+          if (halt) return;
+          if (stopped()) throw new A.AiError('작업을 멈췄습니다.', { aborted: true });
+          let out = null;
+          stat.calls += 1;
+          try {
+            const text = await ask({ system: A.SYSTEM, user: P.prompt(parts, Object.assign({}, ctx, { avoid })), signal, onWait, maxTokens: 6000, temperature: 0.9 });
+            open(); // 첫 답을 받았다: 다른 과목도 함께 시작한다
+            out = A.parseJson(text);
+          } catch (e) {
+            // 답이 잘렸거나 모양이 어긋난 경우: 이 요청의 글만 다음 차례에 더 잘게 나눠 다시 받는다
+            if (!(e && (e.badJson || e.code === 'prompt_too_large'))) throw e;
+            const want = parts.reduce((n, p) => n + p.cells.length * (p.g.basis.length + 16), 0);
+            cut = cut ? Math.min(cut, want) : want;
+            for (const p of parts) again.push(...p.cells);
+            continue;
+          }
+          parts.forEach((p, i) => {
+            const got = out && out['g' + (i + 1)];
+            const arr = Array.isArray(got) ? got : typeof got === 'string' ? [got] : [];
+            p.cells.forEach((cell, k) => {
+              const t = typeof arr[k] === 'string' ? A.cleanOutput(arr[k]) : '';
+              if (!t) { again.push(cell); return; }
+              const clash = clashes(cell.sid, t);
+              if (clash && round < maxRounds - 1) { again.push(cell); return; } // 같거나 거의 같은 문장이 있다: 다시 받는다
+              if (clash) stat.dup += 1;
+              remember(cell.sid, t);
+              apply(cell, t);
+              stat.done += 1;
+            });
+          });
+          tick();
+          if (wait) await S.sleep(wait);
+        }
+        pending = again;
+        if (cut) cap = Math.min(cap, Math.max(120, Math.floor(cut / 2))); // 잘린 요청의 절반씩
+      }
+      stat.failed += pending.length;
+    };
+
+    // 과목별로 나눠 몇 개씩 함께 돌린다(한 과목 안에서는 차례대로)
+    const bySubject = new Map();
+    for (const c of cells) bag(bySubject, c.sid, () => []).push(c);
+    const queue = Array.from(bySubject.values());
+    tick();
+    const worker = async (i) => {
+      if (i > 0) await gate; // 첫 요청(사용 허락을 묻는 창이 뜰 수 있다)이 끝난 뒤에 함께 돌린다
+      while (queue.length && !halt) {
+        try { await runSubject(queue.shift()); } catch (e) { halt = halt || e; open(); }
+      }
+      open();
+    };
+    await Promise.all(Array.from({ length: Math.max(1, Math.min(workers || 1, queue.length)) }, (_, i) => worker(i)));
+    if (halt) { halt.stat = stat; throw halt; } // 그때까지 받은 글은 이미 들어가 있다
+    return stat;
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

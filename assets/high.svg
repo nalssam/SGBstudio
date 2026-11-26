@@ -1,0 +1,43 @@
+<svg width="1168" height="880" viewBox="0 0 1168 880" xmlns="http://www.w3.org/2000/svg">
+  <title>Graduation and rising achievement</title>
+  <g id="backdrop" fill="#eee4fc">
+    <path d="M94 751C52 690 70 576 126 505C188 426 276 386 387 387C449 387 474 359 516 309C579 233 673 199 761 220C853 241 885 325 937 391C983 451 1065 486 1093 569C1115 633 1101 710 1074 751Z" />
+  </g>
+  <g id="growth-arrow" fill="#8a44e0">
+    <path d="M302 608C460 562 578 489 658 381L638 369Q627 361 640 355L710 322Q724 316 724 332L724 410Q724 424 712 417L693 405C603 514 465 584 302 616Z" />
+  </g>
+  <g id="staircase">
+    <path d="M347 826V714Q347 669 392 669H542V826Z" fill="#ceb0f2" />
+    <path d="M531 826V584Q531 539 576 539H768V826Z" fill="#b07aeb" />
+    <path d="M752 826V424Q752 381 795 381H972Q1016 381 1016 424V826Z" fill="#8a44e0" />
+  </g>
+  <g id="school">
+    <path d="M243 556V479" fill="none" stroke="#443078" stroke-width="13" stroke-linecap="round" />
+    <path d="M250 481C280 462 288 496 321 480V519C289 537 279 504 250 521Z" fill="#8a44e0" />
+    <path d="M128 641L243 564L359 641V827H128Z" fill="#fff" />
+    <path d="M113 648L243 563L373 648" fill="none" stroke="#8a44e0" stroke-width="29" stroke-linecap="round" stroke-linejoin="round" />
+    <circle cx="243" cy="630" r="20" fill="#8a44e0" />
+    <g id="windows" fill="#ceb0f2">
+      <rect x="166" y="668" width="40" height="37" rx="9" />
+      <rect x="224" y="668" width="40" height="37" rx="9" />
+      <rect x="282" y="668" width="40" height="37" rx="9" />
+      <rect x="166" y="719" width="40" height="37" rx="9" />
+      <rect x="224" y="719" width="40" height="37" rx="9" />
+      <rect x="282" y="719" width="40" height="37" rx="9" />
+    </g>
+    <path d="M205 827V806C205 755 282 755 282 806V827Z" fill="#29265b" />
+  </g>
+  <g id="graduation-cap">
+    <path d="M703 237L894 145Q907 138 922 145L1113 237Q1133 249 1113 261L921 353Q907 359 892 352L703 267Q682 254 703 237Z" fill="#50318b" />
+    <path d="M784 306C784 261 1016 261 1016 306V396C1016 355 784 355 784 396Z" fill="#29265b" />
+    <path d="M784 369C831 345 968 345 1016 373V415C1005 354 799 360 784 393Z" fill="#fff" />
+    <path d="M942 216L1031 254Q1057 266 1057 294V347" fill="none" stroke="#fff" stroke-width="17" stroke-linecap="round" />
+    <path d="M1057 375L1033 425Q1028 436 1040 436H1076Q1087 436 1083 425L1068 375Z" fill="#b07aeb" />
+    <circle cx="1057" cy="362" r="19" fill="#8a44e0" />
+  </g>
+  <g id="achievement-star">
+    <path d="M917 32L934 67L973 72L945 100L952 138L917 120L883 138L889 100L861 72L900 67Z" fill="#8a44e0" />
+    <path d="M815 68L786 49M811 105L778 116M1009 68L1038 49M1014 105L1048 116" fill="none" stroke="#ceb0f2" stroke-width="17" stroke-linecap="round" />
+  </g>
+  <path id="baseline" d="M117 846H1048" fill="none" stroke="#323064" stroke-width="38" stroke-linecap="round" />
+</svg>
