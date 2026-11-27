@@ -110,7 +110,8 @@
   P.run = async ({ cells, others, ctx, apply, signal, onProgress, onWait, budget, chat, gap, workers, rounds }) => {
     const A = S.ai;
     const ask = chat || A.chatRetry;
-    const wait = gap == null ? 400 : gap;
+    // 쉬는 시간: 정해 주지 않으면 방금 쓴 연결(이어 쓰기로 바뀌면 바뀐 연결) 기준
+    const waitFor = () => (gap == null ? (typeof A.gapNow === 'function' ? A.gapNow() : 400) : gap);
     const used = new Map(); // 과목 → 쓴 문장(견줄 꼴)
     const seen = new Map(); // 과목 → 쓴 문장 [{ raw 본디 꼴, n 견줄 꼴, g 두 글자 조각 }]
     const bag = (m, sid, make) => { if (!m.has(sid)) m.set(sid, make()); return m.get(sid); };
@@ -189,7 +190,8 @@
             });
           });
           tick();
-          if (wait) await S.sleep(wait);
+          const w = waitFor();
+          if (w) await S.sleep(w);
         }
         pending = again;
         if (cut) cap = Math.min(cap, Math.max(120, Math.floor(cut / 2))); // 잘린 요청의 절반씩

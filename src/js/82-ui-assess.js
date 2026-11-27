@@ -246,11 +246,13 @@
         // 평가계획서를 막 적용했다: 다음 할 일 두 가지
         const f = S.app.flash;
         S.app.flash = null;
+        const askAi = !st.meta.aiAsked && !S.ai.connected();
         stack.appendChild(h('div', { class: 'notice info next' }, S.icon('check', 17),
-          h('div', { class: 'grow' }, h('b', null, `평가 항목 ${f.items}개를 채웠습니다. `), '수준을 입력한 뒤 초안을 만들거나, 지금 바로 전체 학생 초안을 만들어 볼 수 있습니다.'),
+          h('div', { class: 'grow' }, h('b', null, `평가 항목 ${f.items}개를 채웠습니다. `), askAi ? '평가를 시작하기 전에 AI를 연결할 수 있습니다. 건너뛰어도 기준 문장으로 초안이 만들어집니다.' : '수준을 입력한 뒤 초안을 만들거나, 지금 바로 전체 학생 초안을 만들어 볼 수 있습니다.'),
           h('div', { class: 'row tight' },
+            askAi ? U.btn('AI 연결', { small: true, kind: 'primary', icon: 'wand', onClick: () => S.app.go('ai') }) : null,
             U.btn('평가 입력', { small: true, icon: 'chart', onClick: () => S.app.go('grade') }),
-            U.btn('전체 학생 초안 바로 만들기', { small: true, kind: 'primary', icon: 'bolt', onClick: () => { S.app.go('subject'); S.makeAllSubjectDrafts(false); } }))));
+            U.btn('전체 학생 초안 바로 만들기', { small: true, kind: askAi ? '' : 'primary', icon: 'bolt', onClick: () => { S.app.go('subject'); S.makeAllSubjectDrafts(false); } }))));
       }
       stack.appendChild(scaleCard());
       if (!st.subjects.length) {
@@ -258,7 +260,11 @@
           h('div', { class: 'row', style: { 'justify-content': 'center' } }, U.btn('과목 추가', { kind: 'primary', icon: 'plus', onClick: addSubjectDialog }), U.btn('평가계획서 올리기', { icon: 'upload', onClick: () => S.app.go('start') })))));
       }
       for (const s of st.subjects) stack.appendChild(subjectCard(s));
-      if (st.subjects.length) stack.appendChild(h('div', { class: 'row', style: { 'justify-content': 'flex-end' } }, U.btn(store.state.meta.school === 'elem' ? '다음: 평가 입력' : '다음: 성취도 입력', { kind: 'soft', icon: 'chevron', onClick: () => S.app.go('grade') })));
+      if (st.subjects.length) {
+        // 다음 단계는 AI 연결(평가를 시작하기 전). 이미 거쳤거나 연결했다면 바로 평가 입력
+        const toAi = S.rules.views(st.meta.school, st.meta.role).includes('ai');
+        stack.appendChild(h('div', { class: 'row', style: { 'justify-content': 'flex-end' } }, U.btn(toAi ? '다음: AI 연결' : st.meta.school === 'elem' ? '다음: 평가 입력' : '다음: 성취도 입력', { kind: 'soft', icon: 'chevron', onClick: () => S.app.go(toAi ? 'ai' : 'grade') })));
+      }
       el.appendChild(stack);
     },
   };

@@ -18,7 +18,7 @@
     // OpenRouter 연결을 마치고 돌아온 경우
     try {
       const r = await S.ai.openrouterFinish();
-      if (r && r.ok) { S.ui.toast('OpenRouter에 연결했습니다.'); S.app.refresh(); S.ui.aiModal(); }
+      if (r && r.ok) { S.ui.toast('OpenRouter에 연결했습니다.'); S.app.go('ai'); }
       else if (r && !r.ok) S.ui.toast(r.message, 'bad');
     } catch (e) { /* 연결 마무리 실패는 조용히 넘긴다 */ }
   };

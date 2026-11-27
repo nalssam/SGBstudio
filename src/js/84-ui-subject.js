@@ -104,7 +104,6 @@
     }
     if (!cells.length) { U.toast("다듬을 초안이 없습니다. 먼저 '전체 학생 초안 만들기'를 눌러 주세요."); return; }
     const pid = S.ai.cfg.provider;
-    const prov = S.ai.provider(pid) || {};
     const ctl = new AbortController();
     const prog = U.progress('학생마다 다른 문장으로 다듬는 중', () => ctl.abort());
     prog.set(0, cells.length, `글 ${cells.length}개를 다듬습니다. 받는 대로 바로 들어갑니다.`);
@@ -122,7 +121,7 @@
           classLine: S.ai.classLine(), labels, tones: st.scale.tones, limit: S.ai.limitLine('subj'),
           len: st.opts.length === 'brief' ? '글마다 1~2문장' : '글마다 초안과 비슷한 길이(초안의 0.8~1.2배)',
         },
-        gap: prov.gap, workers: pid === 'openai' || pid === 'anthropic' ? 3 : pid === 'claude' ? 2 : 1, budget: (pid === 'claude' || pid === 'anthropic' ? 700 : 500) * Math.max(1, st.opts.batch || 4),
+        workers: pid === 'openai' || pid === 'anthropic' ? 3 : pid === 'claude' ? 2 : 1, budget: (pid === 'claude' || pid === 'anthropic' ? 700 : 500) * Math.max(1, st.opts.batch || 4) * S.ai.batchScale(),
         onProgress: (done, total) => prog.set(done, total, `${total}개 가운데 ${done}개를 다듬었습니다.`),
         onWait: (sec) => prog.note(`요청 한도에 걸려 ${sec}초 기다립니다.`),
       });

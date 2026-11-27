@@ -9,6 +9,10 @@
   S.env = {
     // Claude 아티팩트 안인지는 쓸 때마다 다시 본다(실행 환경이 늦게 준비될 수 있다)
     get artifact() { return !!(root.claude && typeof root.claude.use === 'function'); },
+    // Gemini 캔버스용 한 파일 판(tools/build.mjs가 SGB_CANVAS를 켠다): 캔버스가 Gemini 연결을 대신 해 준다
+    get canvas() { return !!root.SGB_CANVAS; },
+    // 이 도구를 내려받은 주소(공유·OpenCode 연결 안내에 쓴다)
+    get origin() { return root.location && /^https?:$/.test(root.location.protocol) ? root.location.origin : ''; },
     file: root.location && root.location.protocol === 'file:',
     secure: root.location && (root.location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(root.location.hostname)),
     framed: (() => { try { return root.top !== root.self; } catch (e) { return true; } })(),

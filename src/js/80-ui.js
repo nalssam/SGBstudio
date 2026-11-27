@@ -10,6 +10,7 @@
   const BASE = {
     start: { name: '시작', sub: '학급과 평가계획서', icon: 'home', tone: 'blue' },
     assess: { name: '평가 설정', sub: '성취기준과 단계별 기준', icon: 'sliders', tone: 'indigo' },
+    ai: { name: 'AI 연결', sub: '선택 · 제미나이·클로드·챗GPT', icon: 'wand', tone: 'purple' },
     grade: { name: '평가 입력', sub: '그래프로 수준 정하기', icon: 'chart', tone: 'teal' },
     subject: { name: '교과', sub: '성취수준 및 특기사항', icon: 'book', tone: 'green' },
     activity: { name: '창체', sub: '자율·동아리·진로·봉사', icon: 'sparkle', tone: 'orange' },
@@ -24,6 +25,7 @@
     return ids.map((id) => {
       const v = Object.assign({ id }, BASE[id]);
       if (id === 'start') v.sub = m.school === 'elem' ? '학급과 평가계획서' : m.role === 'homeroom' ? '우리 반 설정' : '반·과목과 평가계획서';
+      if (id === 'ai') v.sub = S.ai.connected() ? S.ai.label() : '선택 · 건너뛰어도 됩니다';
       if (id === 'grade' && m.school !== 'elem') { v.name = '성취도 입력'; v.sub = '평가 결과로 수준 정하기'; }
       if (id === 'subject') { v.name = L.subjNav; v.sub = L.subjSub; }
       if (id === 'activity') v.sub = m.school === 'elem' ? '자율·자치·동아리(통합)·진로' : m.freeSem ? '영역별 500자 · 자유학기' : '자율·자치·동아리·진로 500자';
@@ -214,7 +216,7 @@
   app.mount = (rootEl) => {
     navEl = h('nav', { class: 'nav', 'aria-label': '작업 단계' });
     levelBtn = h('button', { type: 'button', class: 'level-btn', title: '학교급·반 바꾸기', onClick: () => U.classMenu(levelBtn) });
-    aiBtn = h('button', { type: 'button', class: 'pill-btn', onClick: () => U.aiModal() }, h('i', { class: 'dot' }), h('span', { class: 't grow' }, 'AI 연결'));
+    aiBtn = h('button', { type: 'button', class: 'pill-btn', onClick: () => app.go('ai') }, h('i', { class: 'dot' }), h('span', { class: 't grow' }, 'AI 연결'));
     saveNote = h('div', { class: 'save-note' }, S.icon('lock', 13), h('span', null, '이 브라우저에만 저장'));
     headEl = h('header', { class: 'view-head' });
     bodyEl = h('div', { class: 'view-body' });
@@ -237,6 +239,9 @@
     const id = (root.location.hash || '').replace(/^#/, '');
     return S.views[id] ? id : 'start';
   };
+  const markCurrent = () => {
+    for (const b of navEl.children) { if (b.dataset.v === app.view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+  };
   app.go = (id) => {
     if (routeId() === id) { app.show(id); return; }
     try { root.location.hash = id; } catch (e) { app.show(id); }
@@ -250,7 +255,7 @@
     app.view = id;
     appEl.classList.toggle('gated', id === 'gate');
     paintNav();
-    for (const b of navEl.children) { if (b.dataset.v === id) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+    markCurrent();
     const cur = navEl.querySelector('[aria-current="page"]');
     if (cur && cur.scrollIntoView && root.innerWidth <= 900) cur.scrollIntoView({ block: 'nearest', inline: 'center' });
     app.render();
@@ -273,6 +278,7 @@
     aiBtn.classList.toggle('on', on);
     aiBtn.querySelector('.t').textContent = on ? S.ai.label() : 'AI 연결';
     aiBtn.title = on ? 'AI 연결됨: ' + S.ai.label() : 'AI를 연결하면 문장을 다듬을 수 있습니다';
+    if (navEl && S.store.state.meta.level) { paintNav(); markCurrent(); } // 길잡이의 'AI 연결' 줄에 지금 연결을 보인다
   };
 
   // AI가 필요한 일을 하기 전에 연결을 확인
@@ -280,5 +286,10 @@
     if (S.ai.connected()) return true;
     U.aiModal('문장을 다듬으려면 먼저 AI를 연결해 주세요.');
     return false;
+  };
+  // 한도에 걸려 다른 연결로 넘어갈 때 알린다
+  S.ai.onSwitch = (e) => {
+    const name = (id) => { const p = S.ai.provider(id); return p ? p.name.replace(/ \(.*\)$/, '') : id; };
+    U.toast(`${name(e.from)}이(가) 한도에 걸려 ${name(e.to)}(으)로 이어서 합니다.`);
   };
 })(typeof window !== 'undefined' ? window : globalThis);

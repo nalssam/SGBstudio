@@ -26,7 +26,7 @@
     const prog = U.progress('AI로 행동특성 초안을 쓰는 중', () => ctl.abort());
     let done = 0;
     try {
-      const batches = S.ai.chunk(list, Math.max(2, store.state.opts.batch || 4)).map((part) => {
+      const batches = S.ai.chunk(list, Math.max(2, store.state.opts.batch || 4) * S.ai.batchScale()).map((part) => {
         const payload = {};
         for (const no of part) payload[no] = input[no];
         return {

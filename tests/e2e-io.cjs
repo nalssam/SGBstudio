@@ -60,6 +60,15 @@ function mockAnswer(prompt) {
     if (await page.evaluate(() => SGB.app.view === 'gate')) { await page.locator('.gate-grade[data-school="elem"][data-grade="3"]').click(); await page.waitForSelector('.nav-item'); }
   };
   const shot = async (page, name) => { if (shotsDir) { fs.mkdirSync(shotsDir, { recursive: true }); await page.waitForTimeout(350); await page.screenshot({ path: path.join(shotsDir, name + '.png') }); } };
+  // AI 연결 화면에서 서비스 카드를 골라 키를 붙여넣고 연결한다(옛 창 대신 카드 화면)
+  const aiCardOf = (page, title) => page.locator('.ai-card').filter({ has: page.locator('h2', { hasText: title }) });
+  const openAi = async (page) => { await page.locator('.pill-btn').click(); await page.waitForSelector('.ai-panel .ai-card'); };
+  const connectViaUi = async (page, title, key) => {
+    await openAi(page);
+    const card = aiCardOf(page, title);
+    await card.locator('input[type=password]').first().fill(key);
+    await card.getByRole('button', { name: /^(다시 )?연결$/ }).click();
+  };
 
   // ── 1. 평가계획서 올리기 ────────────────────────────────────────────
   {
@@ -220,18 +229,15 @@ function mockAnswer(prompt) {
     });
     await gotoApp(page, base);
     await page.waitForSelector('.pill-btn');
-    await page.locator('.pill-btn').click();
-    await page.locator('.modal .prov', { hasText: 'OpenRouter' }).click();
-    await page.locator('.modal input[type=password]').fill('sk-or-v1-test');
-    await page.locator('.modal .btn.primary', { hasText: '연결' }).last().click();
+    await connectViaUi(page, 'OpenRouter', 'sk-or-v1-test');
     await page.waitForFunction(() => SGB.ai.connected());
     const c1 = await page.evaluate(() => ({ model: SGB.ai.cfg.model, label: SGB.ai.label(), stored: !!localStorage.getItem('sgb.ai.v1') }));
     check('OpenRouter 키로 연결하고 무료 모델을 고른다', c1.model === 'openrouter/free', c1.label);
     check('연결 정보는 이 브라우저 저장소에 둔다', c1.stored);
-    await page.waitForFunction(() => /47회/.test(document.querySelector('.modal').textContent));
+    await page.waitForFunction(() => /47회/.test(document.querySelector('.ai-panel').textContent));
     check('오늘 남은 무료 요청 수를 보여 준다', true);
     await shot(page, '42-ai-connected');
-    await page.keyboard.press('Escape');
+    check('연결되면 위에 연결됨을 보이고 다음 단계로 안내한다', /연결됨/.test(await page.locator('.ai-status').textContent()) && (await page.locator('.ai-status .btn', { hasText: '다음: 평가 입력' }).count()) === 1);
     await page.evaluate(() => { for (const p of SGB.ai.PROVIDERS) p.gap = 0; SGB.sleep = () => Promise.resolve(); });
 
     // 교과: 전체 AI 다듬기 (첫 요청은 429 → 다시 시도)
@@ -348,13 +354,9 @@ function mockAnswer(prompt) {
     });
     await gotoApp(page, base);
     await page.waitForSelector('.pill-btn');
-    const connect = async (name, key) => {
-      await page.locator('.pill-btn').click();
-      await page.locator('.modal .prov', { hasText: name }).click();
-      await page.locator('.modal input[type=password]').fill(key);
-      await page.locator('.modal .btn.primary', { hasText: '연결' }).last().click();
+    const connect = async (title, key) => {
+      await connectViaUi(page, title, key);
       await page.waitForFunction((k) => SGB.ai.connected() && Object.values(SGB.ai.cfg.keys).includes(k), key);
-      await page.keyboard.press('Escape');
       await page.evaluate(() => { for (const p of SGB.ai.PROVIDERS) p.gap = 0; });
     };
     const polishOne = async () => {
@@ -369,13 +371,13 @@ function mockAnswer(prompt) {
     let d = await polishOne();
     check('Gemini: 요청 모양', cap.gemini && /models\/gemini-3\.5-flash:generateContent$/.test(cap.gemini.url) && cap.gemini.headers['x-goog-api-key'] === 'AIza-test' && !!cap.gemini.body.systemInstruction && /다듬은 문장임/.test(d.t), cap.gemini && cap.gemini.url);
 
-    await connect('Claude (Anthropic)', 'sk-ant-test');
+    await connect('Claude', 'sk-ant-test');
     check('Claude: 쓸 만한 모델을 고른다', (await page.evaluate(() => SGB.ai.cfg.model)) === 'claude-sonnet-5-5');
     d = await polishOne();
     const ah = cap.anthropic && cap.anthropic.headers;
     check('Claude: 요청 모양', ah && ah['x-api-key'] === 'sk-ant-test' && ah['anthropic-version'] === '2023-06-01' && ah['anthropic-dangerous-direct-browser-access'] === 'true' && cap.anthropic.body.max_tokens > 0 && typeof cap.anthropic.body.system === 'string' && /다듬은 문장임/.test(d.t));
 
-    await connect('ChatGPT (OpenAI)', 'sk-openai-test');
+    await connect('ChatGPT', 'sk-openai-test');
     check('OpenAI: 쓸 만한 모델을 고른다', (await page.evaluate(() => SGB.ai.cfg.model)) === 'gpt-6-mini');
     d = await polishOne();
     check('OpenAI: 요청 모양', cap.openai && cap.openai.headers.authorization === 'Bearer sk-openai-test' && !('temperature' in cap.openai.body) && /다듬은 문장임/.test(d.t));
@@ -398,9 +400,8 @@ function mockAnswer(prompt) {
     });
     await gotoApp(page, base);
     await page.waitForSelector('.pill-btn');
-    await page.locator('.pill-btn').click();
-    await page.locator('.modal .prov', { hasText: 'OpenRouter' }).click();
-    await page.locator('.modal .btn.primary', { hasText: '브라우저로 연결' }).click();
+    await openAi(page);
+    await aiCardOf(page, 'OpenRouter').getByRole('button', { name: '브라우저로 연결' }).click();
     await page.waitForURL(/openrouter\.ai\/auth/);
     const q = authUrl.searchParams;
     check('연결 화면으로 이동한다', q.get('code_challenge_method') === 'S256' && q.get('code_challenge').length >= 43 && q.get('callback_url') === base && !!q.get('state'), authUrl.search.slice(0, 120));
@@ -422,12 +423,12 @@ function mockAnswer(prompt) {
     await gotoApp(page, url + '/_artifact-test.html');
     await page.waitForSelector('.pill-btn');
     check('아티팩트: 화면이 뜬다', await page.evaluate(() => SGB.env.artifact) === true);
-    await page.locator('.pill-btn').click();
-    check('아티팩트: Claude(이 페이지)가 보인다', (await page.locator('.modal .prov', { hasText: 'Claude (이 페이지)' }).count()) === 1);
-    await page.locator('.modal .btn.primary', { hasText: '이 계정의 Claude 쓰기' }).click();
+    await openAi(page);
+    check('아티팩트: Claude 카드와 붙여넣기 카드만 보인다(키·OpenCode 입력은 없다)', (await aiCardOf(page, 'Claude').count()) === 1 && (await page.locator('.ai-card').count()) === 2 && (await page.locator('.ai-panel input[type=password]').count()) === 0);
+    await page.getByRole('button', { name: '이 계정의 Claude 쓰기' }).click();
     await page.waitForFunction(() => SGB.ai.connected());
+    check('아티팩트: 연결됨 표시', /연결됨/.test(await page.locator('.ai-status').textContent()));
     await shot(page, '44-artifact-ai');
-    await page.keyboard.press('Escape');
     await page.click('.nav-item[data-v="subject"]');
     await page.locator('.card .btn', { hasText: 'AI 다듬기' }).first().click();
     await page.waitForFunction(() => !document.querySelector('.modal'), null, { timeout: 30000 });
@@ -440,6 +441,249 @@ function mockAnswer(prompt) {
     check('아티팩트: 콘솔 오류 없음', page.errors.length === 0, page.errors.join(' | '));
     await page.context().close();
     fs.unlinkSync(path.join(root, 'dist/_artifact-test.html'));
+  }
+
+  // ── 6. 평가를 시작하기 전에 AI 연결을 한 번 거친다 ───────────────────
+  {
+    const page = await newPage();
+    await gotoApp(page, base);
+    await page.waitForSelector('#drop');
+    await page.setInputFiles('#drop input[type=file]', path.join(root, 'tests/fixtures/plan-table.pdf'));
+    await page.waitForSelector('.modal .check', { timeout: 30000 });
+    await page.locator('.modal-foot .btn.primary').click();
+    await page.waitForSelector('.subject-card');
+    check('평가계획서를 적용하면 평가 시작 전에 AI 연결을 권한다', (await page.locator('.notice.next .btn', { hasText: 'AI 연결' }).count()) === 1);
+    check('평가 설정 아래의 다음 단추가 AI 연결로 간다', (await page.locator('.btn', { hasText: '다음: AI 연결' }).count()) === 1);
+    await page.locator('.notice.next .btn', { hasText: 'AI 연결' }).click();
+    await page.waitForSelector('.ai-panel');
+    check('AI 연결 화면: 건너뛸 수 있다고 알린다', /AI는 선택입니다/.test(await page.locator('.ai-status').textContent()));
+    check('길잡이 순서: 평가 설정 → AI 연결 → 평가 입력', await page.evaluate(() => { const ids = [...document.querySelectorAll('.nav-item')].map((b) => b.dataset.v); return ids.indexOf('ai') === ids.indexOf('assess') + 1 && ids.indexOf('grade') === ids.indexOf('ai') + 1; }));
+    check('연결 전에는 AI를 쓰는 단추가 연결 창을 연다', await page.evaluate(() => SGB.ui.needAi() === false));
+    await page.waitForSelector('.modal .ai-panel');
+    check('연결 창에도 같은 카드가 있다', (await page.locator('.modal .ai-card').count()) >= 5 && /문장을 다듬으려면/.test(await page.locator('.modal .ai-status').textContent()));
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.modal'));
+    await page.locator('.ai-status .btn', { hasText: 'AI 없이 다음: 평가 입력' }).click();
+    await page.waitForFunction(() => SGB.app.view === 'grade');
+    check('건너뛰면 다시 권하지 않는다', (await page.evaluate(() => SGB.store.state.meta.aiAsked)) === true);
+    await page.click('.nav-item[data-v="start"]');
+    check('시작 화면도 다시 AI 연결로 보내지 않는다', (await page.locator('.btn', { hasText: '다음: AI 연결' }).count()) === 0);
+    check('AI 단계 흐름 콘솔 오류 없음', page.errors.length === 0, page.errors.join(' | '));
+    await page.context().close();
+  }
+
+  // ── 7. 내 ChatGPT 창에 붙여넣기(복사·붙여넣기 연결) ───────────────────
+  {
+    const page = await newPage({ permissions: ['clipboard-read', 'clipboard-write'] });
+    await gotoApp(page, base);
+    await openAi(page);
+    const gpt = aiCardOf(page, 'ChatGPT');
+    check('ChatGPT 카드: ChatGPT 열기 링크', (await gpt.locator('a[href="https://chatgpt.com/"]').count()) === 1);
+    await gpt.getByRole('button', { name: '이 방식으로 쓰기' }).click();
+    check('붙여넣기 방식이 연결로 잡힌다', await page.evaluate(() => SGB.ai.cfg.provider === 'relay' && SGB.ai.cfg.relayTo === 'chatgpt' && SGB.ai.connected()));
+    check('붙여넣기는 한 번에 보내는 묶음을 키운다', (await page.evaluate(() => SGB.ai.batchScale())) === 3);
+    await page.click('.nav-item[data-v="subject"]');
+    await page.locator('.card .btn', { hasText: 'AI 다듬기' }).first().click();
+    await page.waitForSelector('.modal .relay-step');
+    check('붙여넣기 창: 세 단계와 ChatGPT 열기 링크', (await page.locator('.modal .relay-step').count()) === 3 && (await page.locator('.modal .relay-step a[href="https://chatgpt.com/"]').count()) === 1);
+    const prompt = await page.locator('.modal textarea[aria-label="보낼 글"]').inputValue();
+    await page.locator('.modal .btn', { hasText: '글 복사' }).click();
+    await page.waitForFunction(() => [...document.querySelectorAll('.modal .tag.good')].some((t) => !t.hidden));
+    check('글 복사: 클립보드에 보낼 글이 들어간다', (await page.evaluate(() => navigator.clipboard.readText())) === prompt, `${prompt.length}자`);
+    const sentInput = (() => { const l = prompt.split('\n'); return JSON.parse(l[l.indexOf('[입력]') + 1]); })();
+    check('보낼 글에는 학생 번호·이름 없이 묶음만 들어 있다', Object.keys(sentInput).every((k) => /^g\d+$/.test(k)) && !/\b2반\b/.test(prompt));
+    await shot(page, '45-relay');
+    const box = page.locator('.modal textarea[aria-label="ChatGPT에서 받은 답"]');
+    await box.fill('죄송하지만 도와드릴 수 없습니다.');
+    await page.getByRole('button', { name: '답을 붙여넣었습니다' }).click();
+    check('JSON이 아닌 답이면 이유를 알리고 창을 그대로 둔다', (await page.locator('.modal .relay-step .notice.warn').count()) === 1 && (await page.locator('.modal textarea[aria-label="ChatGPT에서 받은 답"]').count()) === 1);
+    await box.fill('좋아요. 결과입니다.\n' + mockAnswer(prompt));
+    await page.getByRole('button', { name: '답을 붙여넣었습니다' }).click();
+    await page.waitForFunction(() => !document.querySelector('.modal'), null, { timeout: 30000 });
+    const dr = await page.evaluate(() => { const s = SGB.store.state.subjects[0]; return SGB.store.draft('subj', s.id, SGB.store.state.ui.student); });
+    check('붙여넣은 답으로 초안이 다듬어진다', dr && /다듬은 문장임/.test(dr.t) && dr.src === 'ai', dr && dr.t);
+    // 멈추기: 아무것도 바뀌지 않는다
+    const before = await page.evaluate(() => JSON.stringify(SGB.store.state.drafts));
+    await page.locator('.card .btn', { hasText: 'AI 다듬기' }).first().click();
+    await page.waitForSelector('.modal .relay-step');
+    await page.getByRole('dialog', { name: /붙여넣기/ }).getByRole('button', { name: '멈추기' }).click();
+    await page.waitForFunction(() => !document.querySelector('.modal .relay-step'), null, { timeout: 10000 });
+    await page.waitForTimeout(300);
+    check('멈추면 초안이 그대로다', (await page.evaluate(() => JSON.stringify(SGB.store.state.drafts))) === before);
+    check('붙여넣기 흐름 콘솔 오류 없음', page.errors.length === 0, page.errors.join(' | '));
+    await page.context().close();
+  }
+
+  // ── 8. OpenCode(내 컴퓨터에서 켠 무료 모델) ───────────────────────────
+  const ocCors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+  // 가짜 OpenCode 서버: mode 'ok'(답함) · 'limit'(무료 한도) · 'tool'(도구를 쓰려 함)
+  const mockOpenCode = async (page, oc) => page.route('http://127.0.0.1:4096/**', async (r) => {
+    const req = r.request();
+    const u = new URL(req.url());
+    if (req.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: ocCors });
+    const ok = (body) => r.fulfill({ status: 200, contentType: 'application/json', headers: ocCors, body: JSON.stringify(body) });
+    if (u.pathname === '/global/health') return ok({ healthy: true, version: '1.2.3' });
+    if (u.pathname === '/config/providers') return ok({ providers: [{ id: 'opencode', name: 'OpenCode Zen', models: { 'paid-model': { name: 'Paid Model', cost: { input: 1, output: 2 } }, 'big-pickle': { name: 'Big Pickle', cost: { input: 0, output: 0 } } } }], default: { opencode: 'big-pickle' } });
+    if (u.pathname === '/experimental/tool/ids') return ok(['bash', 'read', 'my_custom_tool']);
+    if (u.pathname === '/session' && req.method() === 'POST') { oc.sessions += 1; return ok({ id: 'ses_' + oc.sessions }); }
+    if (/^\/session\/[^/]+\/message$/.test(u.pathname)) {
+      const body = JSON.parse(req.postData());
+      oc.posts.push(body);
+      if (oc.mode === 'limit') return ok({ info: { error: { name: 'APIError', data: { message: 'Free usage limit reached', statusCode: 429 } } }, parts: [] });
+      if (oc.mode === 'tool') return ok({ info: {}, parts: [{ type: 'tool', tool: 'bash' }] });
+      return ok({ info: {}, parts: [{ type: 'text', text: mockAnswer(body.parts[0].text) }] });
+    }
+    if (req.method() === 'DELETE') { oc.deleted.push(u.pathname); return ok(true); }
+    return ok(true);
+  });
+  const polishCell = async (page) => {
+    await page.click('.nav-item[data-v="subject"]');
+    await page.locator('.card .btn', { hasText: 'AI 다듬기' }).first().click();
+    await page.waitForFunction(() => !document.querySelector('.modal'), null, { timeout: 30000 });
+    return page.evaluate(() => { const s = SGB.store.state.subjects[0]; return SGB.store.draft('subj', s.id, SGB.store.state.ui.student); });
+  };
+  {
+    const page = await newPage();
+    const oc = { sessions: 0, posts: [], deleted: [], mode: 'ok' };
+    await mockOpenCode(page, oc);
+    await gotoApp(page, base);
+    await openAi(page);
+    const card = aiCardOf(page, 'OpenCode');
+    check('OpenCode 카드: 실행 명령에 이 사이트 주소가 들어간다', (await card.locator('.cmd code').textContent()).includes('--cors ' + new URL(base).origin));
+    await card.getByRole('button', { name: '연결 확인' }).click();
+    await page.waitForFunction(() => SGB.ai.connected() && SGB.ai.cfg.provider === 'opencode');
+    const o1 = await page.evaluate(() => ({ model: SGB.ai.cfg.model, n: SGB.ai.cfg.models.opencode.length, first: SGB.ai.cfg.models.opencode[0] }));
+    check('OpenCode: 무료 모델을 먼저 골라 연결한다', o1.model === 'opencode/big-pickle' && o1.first.free === true && o1.n === 2, JSON.stringify(o1));
+    check('OpenCode: 무료 모델이라고 알린다', (await card.getByText('무료 모델', { exact: true }).count()) >= 1);
+    await shot(page, '46-opencode');
+    await page.evaluate(() => { for (const p of SGB.ai.PROVIDERS) p.gap = 0; });
+    const d = await polishCell(page);
+    const post = oc.posts[0];
+    check('OpenCode로 다듬은 초안', d && /다듬은 문장임/.test(d.t) && d.src === 'ai', d && d.t);
+    check('OpenCode: 도구를 모두 끄고 글만 보낸다', !!post && post.model.providerID === 'opencode' && post.model.modelID === 'big-pickle' && Object.keys(post.tools).length >= 14 && Object.values(post.tools).every((v) => v === false) && ['bash', 'read', 'write', 'edit', 'webfetch', 'my_custom_tool'].every((t) => post.tools[t] === false) && post.parts.length === 1 && post.parts[0].type === 'text' && typeof post.system === 'string', post && JSON.stringify(Object.keys(post.tools)));
+    check('OpenCode: 쓴 대화는 지운다', oc.deleted.length === 1 && oc.sessions === 1);
+    // 도구를 쓰려 하면 안전을 위해 연결을 멈춘다
+    oc.mode = 'tool';
+    await page.click('.nav-item[data-v="subject"]');
+    await page.locator('.card .btn', { hasText: 'AI 다듬기' }).first().click();
+    await page.waitForFunction(() => /안전을 위해/.test(document.body.textContent), null, { timeout: 30000 });
+    check('OpenCode: 도구를 쓰려 하면 안전을 위해 멈춘다', true);
+    const sessionsAfter = oc.sessions;
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.modal'), null, { timeout: 10000 });
+    oc.mode = 'ok';
+    await page.locator('.card .btn', { hasText: 'AI 다듬기' }).first().click();
+    await page.waitForFunction(() => /안전을 위해/.test(document.body.textContent), null, { timeout: 30000 });
+    check('멈춘 뒤에는 새 요청을 보내지 않는다', oc.sessions === sessionsAfter);
+    check('OpenCode 흐름 콘솔 오류 없음', page.errors.length === 0, page.errors.join(' | '));
+    await page.context().close();
+  }
+
+  // ── 9. 한도에 걸리면 이어 쓰기: 내가 연결한 것만 차례로 ────────────────
+  {
+    const page = await newPage();
+    const oc = { sessions: 0, posts: [], deleted: [], mode: 'limit' };
+    const hits = { or: 0, gem: 0 };
+    await mockOpenCode(page, oc);
+    await page.route('https://openrouter.ai/api/v1/models', (r) => json(r, { data: [{ id: 'openrouter/free', name: 'Free Models Router', created: 10, pricing: { prompt: '0', completion: '0' }, architecture: { modality: 'text->text' } }] }));
+    await page.route('https://openrouter.ai/api/v1/key', (r) => json(r, { data: {} }));
+    await page.route('https://openrouter.ai/api/v1/chat/completions', (r) => {
+      if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
+      hits.or += 1;
+      return json(r, { error: { message: 'Rate limit exceeded' } }, 429, { 'retry-after': '1' });
+    });
+    await page.route('https://generativelanguage.googleapis.com/**', (r) => {
+      const req = r.request();
+      if (req.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
+      if (/\/models\?/.test(req.url())) return json(r, { models: [{ name: 'models/gemini-3.5-flash', displayName: 'Gemini 3.5 Flash', supportedGenerationMethods: ['generateContent'] }] });
+      hits.gem += 1;
+      return json(r, { candidates: [{ content: { parts: [{ text: mockAnswer(JSON.parse(req.postData()).contents[0].parts[0].text) }] } }] });
+    });
+    await gotoApp(page, base);
+    await connectViaUi(page, 'Google Gemini', 'AIza-test');
+    await page.waitForFunction(() => SGB.ai.connected());
+    await connectViaUi(page, 'OpenRouter', 'sk-or-v1-test');
+    await page.waitForFunction(() => SGB.ai.cfg.provider === 'openrouter' && SGB.ai.connected());
+    await aiCardOf(page, 'OpenCode').getByRole('button', { name: '연결 확인' }).click();
+    await page.waitForFunction(() => SGB.ai.cfg.provider === 'opencode' && SGB.ai.connected());
+    await page.evaluate(() => { for (const p of SGB.ai.PROVIDERS) p.gap = 0; SGB.sleep = () => Promise.resolve(); window.__sw = []; const old = SGB.ai.onSwitch; SGB.ai.onSwitch = (e) => { window.__sw.push(e); if (old) old(e); }; });
+    check('이어 쓰기는 처음에 꺼져 있다', (await page.getByRole('switch', { name: '한도에 걸리면 이어 쓰기' }).getAttribute('aria-checked')) === 'false');
+    await page.getByRole('switch', { name: '한도에 걸리면 이어 쓰기' }).click();
+    check('이어 쓰는 순서: 지금 연결 → 무료 → 키', /쓰는 순서: OpenCode → OpenRouter → Google Gemini/.test(await page.locator('.chain-order').textContent()), await page.locator('.chain-order').textContent());
+    check('요금이 나가는 연결(Claude·ChatGPT)은 직접 체크하기 전에는 들어가지 않는다', await page.evaluate(() => !SGB.ai.chainRoutes().includes('anthropic') && !SGB.ai.chainRoutes().includes('openai')));
+    await shot(page, '47-chain');
+    const d = await polishCell(page);
+    const sw = await page.evaluate(() => window.__sw.map((e) => e.from + '>' + e.to));
+    check('무료 한도에 걸리면 다음 연결로 이어서 한다', sw.join(' ') === 'opencode>openrouter openrouter>gemini' && hits.or === 1 && hits.gem >= 1 && oc.posts.length === 1, sw.join(' ') + ` / or ${hits.or}, gem ${hits.gem}, oc ${oc.posts.length}`);
+    check('이어서 쓴 연결이 다듬은 초안', d && /다듬은 문장임/.test(d.t) && d.src === 'ai' && (await page.evaluate(() => SGB.ai.lastRoute)) === 'gemini', d && d.t);
+    // 한도에 걸린 연결은 한동안 쉰다: 다음 묶음은 바로 쓸 수 있는 연결부터
+    const hitsBefore = { oc: oc.posts.length, or: hits.or, gem: hits.gem };
+    await polishCell(page);
+    check('한도에 걸린 연결은 쉬게 하고 바로 쓸 수 있는 연결부터 쓴다', oc.posts.length === hitsBefore.oc && hits.or === hitsBefore.or && hits.gem > hitsBefore.gem && (await page.evaluate(() => SGB.ai.cooling('opencode') > 0 && SGB.ai.cooling('openrouter') > 0)));
+    check('이어 쓰기 흐름 콘솔 오류 없음', page.errors.length === 0, page.errors.join(' | '));
+    await page.context().close();
+  }
+
+  // ── 10. 제미나이 캔버스용 한 파일 ─────────────────────────────────────
+  {
+    const page = await newPage();
+    const gem = [];
+    const reqs = [];
+    page.on('request', (r) => reqs.push(r.url()));
+    await page.route('https://generativelanguage.googleapis.com/**', (r) => {
+      const req = r.request();
+      if (req.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
+      const body = JSON.parse(req.postData());
+      gem.push({ url: req.url(), headers: req.headers(), body });
+      if (gem.length === 1) return json(r, { error: { message: 'model not found' } }, 404); // 첫 모델 이름이 막혀 있다고 치고
+      return json(r, { candidates: [{ content: { parts: [{ text: mockAnswer(body.contents[0].parts[0].text) }] } }] });
+    });
+    await gotoApp(page, url + '/gemini-canvas-elem.html');
+    check('캔버스 파일: 캔버스 환경으로 알아본다', (await page.evaluate(() => SGB.env.canvas)) === true);
+    check('캔버스 파일: 표준 자료를 파일 안에 담았다(따로 받지 않는다)', !reqs.some((u) => /\/data\/std-/.test(u)) && (await page.evaluate(() => !!SGB.data.get('elem'))));
+    await openAi(page);
+    check('캔버스: 제미나이·붙여넣기 카드만 있고 키 입력은 없다', (await page.locator('.ai-card').count()) === 2 && (await page.locator('.ai-panel input[type=password]').count()) === 0 && /캔버스 안에서 실행 중/.test(await aiCardOf(page, 'Google Gemini').textContent()));
+    check('캔버스: 처음부터 제미나이가 연결되어 있다', await page.evaluate(() => SGB.ai.connected() && SGB.ai.cfg.provider === 'gemini'));
+    await shot(page, '48-canvas-ai');
+    await page.evaluate(() => { for (const p of SGB.ai.PROVIDERS) p.gap = 0; });
+    const d = await polishCell(page);
+    check('캔버스: 키 없이 부르고 막힌 모델 이름은 다음 것으로 넘어간다', gem.length === 2 && /models\/gemini-2\.5-flash:generateContent\?key=$/.test(gem[0].url) && !gem[0].headers['x-goog-api-key'] && gem[1].url !== gem[0].url && /다듬은 문장임/.test((d && d.t) || ''), gem.map((g) => g.url).join(' | '));
+    check('캔버스: 되는 모델 이름을 기억한다', (await page.evaluate(() => SGB.ai.cfg.model)) === 'gemini-2.5-flash-preview-09-2025');
+    check('캔버스 파일 콘솔 오류 없음', page.errors.length === 0, page.errors.join(' | '));
+    await page.context().close();
+  }
+
+  // ── 11. 한 파일 판에서 PDF 읽기: 같은 내용의 공개 CDN 사본(무결성 확인) ─────
+  {
+    const cdnHits = [];
+    const vend = [];
+    const page = await newPage();
+    page.on('request', (r) => { if (/\/vendor\/pdf/.test(r.url())) vend.push(r.url()); });
+    // vendor 폴더가 없는 곳에서 열린 것처럼(아티팩트·캔버스)
+    await page.route('**/vendor/**', (r) => r.fulfill({ status: 404, body: 'nope' }));
+    await page.route('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/*', (r) => {
+      const name = new URL(r.request().url()).pathname.split('/').pop();
+      cdnHits.push(name);
+      return r.fulfill({ status: 200, contentType: 'application/javascript', headers: { 'access-control-allow-origin': '*' }, body: fs.readFileSync(path.join(root, 'dist/vendor', name)) });
+    });
+    await gotoApp(page, url + '/gemini-canvas-elem.html');
+    await page.setInputFiles('#drop input[type=file]', path.join(root, 'tests/fixtures/plan-table.pdf'));
+    await page.waitForSelector('.modal .check', { timeout: 30000 });
+    check('한 파일 판: PDF를 공개 CDN 사본으로 읽는다', (await page.locator('.modal .check').count()) >= 6 && cdnHits.includes('pdf.min.js') && cdnHits.includes('pdf.worker.min.js'), cdnHits.join(','));
+    check('한 파일 판: 없는 vendor 폴더를 먼저 찾지 않는다', vend.length === 0, vend.join(','));
+    check('CDN 사본에는 무결성(SRI) 값이 붙는다', await page.evaluate(() => { const l = [...document.querySelectorAll('script[src*="cdnjs"]')]; return l.length === 2 && l.every((x) => /^sha512-/.test(x.integrity) && x.crossOrigin === 'anonymous'); }));
+    await page.context().close();
+
+    // 내용이 다른 사본은 실행하지 않고, 대신 쓸 방법을 알려 준다
+    const bad = await newPage();
+    await bad.route('**/vendor/**', (r) => r.fulfill({ status: 404, body: 'nope' }));
+    await bad.route('https://cdnjs.cloudflare.com/**', (r) => r.fulfill({ status: 200, contentType: 'application/javascript', headers: { 'access-control-allow-origin': '*' }, body: 'window.__pwned = true; window.pdfjsWorker = {};' }));
+    await gotoApp(bad, url + '/gemini-canvas-elem.html');
+    await bad.setInputFiles('#drop input[type=file]', path.join(root, 'tests/fixtures/plan-table.pdf'));
+    await bad.waitForFunction(() => /HWPX/.test(document.querySelector('#drop').textContent), null, { timeout: 20000 });
+    check('내용이 다른 사본은 실행하지 않는다', (await bad.evaluate(() => window.__pwned)) === undefined);
+    check('PDF를 못 읽을 때 한글(HWPX) 파일이나 웹사이트를 안내한다', /웹사이트 주소/.test(await bad.locator('#drop').textContent()));
+    await bad.context().close();
   }
 
   await browser.close();

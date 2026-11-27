@@ -568,3 +568,51 @@ button.chip:hover { border-color: var(--ink-3); }
   .lv-name { padding-top: 0; }
   .formline { grid-template-columns: 64px minmax(0, 1fr); }
 }
+
+/* ── AI 연결 ─────────────────────────────────────────── */
+.ai-panel { min-width: 0; }
+.ai-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.ai-card { display: grid; gap: 14px; align-content: start; }
+.ai-card:hover { transform: none; }
+.ai-card .card-head { margin-bottom: 0; }
+.ai-card .card-head h2 { font-size: 18px; }
+.routes { display: grid; gap: 12px; }
+.route { display: grid; gap: 10px; border: 1px solid var(--line-2); border-radius: 16px; padding: 14px; background: var(--panel-2); min-width: 0; font-size: 13.5px; }
+.route > p { color: var(--ink-2); font-size: 13.5px; line-height: 1.6; }
+.route-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.route-head b { font-size: 14.5px; }
+.acts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.acts:empty { display: none; }
+.route .steps { margin: 0; padding-left: 20px; grid-template-columns: minmax(0, 1fr); }
+.route .steps > li { min-width: 0; }
+.route code, .notice code { font-family: var(--mono); font-size: 12.5px; background: var(--fill); border-radius: 6px; padding: 1px 6px; }
+.cmd { display: flex; align-items: center; gap: 8px; margin-top: 6px; max-width: 100%; background: var(--fill); border-radius: 10px; padding: 6px 6px 6px 10px; min-width: 0; }
+.cmd code { flex: 1 1 auto; min-width: 0; overflow-x: auto; white-space: nowrap; background: transparent; padding: 0; scrollbar-width: thin; }
+.ta.mono { font-family: var(--mono); font-size: 12.5px; line-height: 1.55; }
+.relay-step { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: start; }
+.relay-step .n { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-text); font-weight: 700; font-size: 13px; }
+.chain-order { font-size: 13px; font-weight: 600; color: var(--ink); }
+.chain-list { display: grid; gap: 2px; }
+.chain-row { align-items: center; }
+.check.off { opacity: .5; cursor: default; }
+.check.off:hover { background: transparent; }
+.ai-status { align-items: center; flex-wrap: wrap; }
+.ai-status > .grow { min-width: 12em; }
+@media (max-width: 900px) {
+  .ai-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ── 나이스 자동 입력 ─────────────────────────────────── */
+.nchips { display: flex; flex-wrap: wrap; gap: 5px; }
+.nchip { min-width: 34px; height: 28px; padding: 0 6px; border-radius: 8px; border: 1px solid transparent; background: var(--fill-2); color: var(--ink-2); font-size: 12.5px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1; }
+button.nchip:hover { border-color: var(--ink-3); }
+.nchip.p { background: var(--accent-soft); color: var(--accent-text); }
+.nchip.b { background: var(--fill); color: var(--ink-3); }
+.nchip.f { background: var(--warn-soft); color: var(--warn); }
+.nchip.o { background: var(--bad-soft); color: var(--bad); }
+.nchip.m { background: transparent; border-color: var(--line); color: var(--ink-3); text-decoration: line-through; }
+.nchip.g { background: transparent; border: 1px dashed var(--ink-3); color: var(--ink-3); opacity: .7; }
+.nlegend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink-2); }
+.nlegend span { display: inline-flex; align-items: center; gap: 5px; }
+.nlegend .nchip { min-width: 0; width: 12px; height: 12px; padding: 0; border-radius: 4px; display: inline-block; }
+.neis-card ul.steps { list-style: disc; }

@@ -6,31 +6,57 @@
   const CFG_KEY = 'sgb.ai.v1';
   const PKCE_KEY = 'sgb.or.pkce';
 
+  // family: 화면에서 한 카드로 묶는 서비스 · free: 무료로 시작할 수 있는가 · loginUrl: 내 계정으로 들어가는 주소
   A.PROVIDERS = [
-    { id: 'openrouter', name: 'OpenRouter', group: 'free', tone: 'indigo', icon: 'globe', keyUrl: 'https://openrouter.ai/settings/keys',
-      desc: '가입만 하면 무료 모델을 쓸 수 있습니다. 키를 복사하지 않고 브라우저로 연결합니다.', gap: 3300 },
-    { id: 'gemini', name: 'Google Gemini', group: 'free', tone: 'blue', icon: 'sparkle', keyUrl: 'https://aistudio.google.com/apikey',
+    { id: 'gemini', name: 'Google Gemini', family: 'gemini', tone: 'blue', icon: 'sparkle', free: true, keyUrl: 'https://aistudio.google.com/apikey', loginUrl: 'https://gemini.google.com/app',
       desc: 'Google AI Studio에서 만든 키를 붙여넣습니다. 무료 한도가 있습니다.', gap: 4200 },
-    { id: 'openai', name: 'ChatGPT (OpenAI)', group: 'key', tone: 'green', icon: 'bolt', keyUrl: 'https://platform.openai.com/api-keys',
-      desc: 'OpenAI API 키로 연결합니다. 쓴 만큼 결제되며 ChatGPT 구독과는 별개입니다.', gap: 400 },
-    { id: 'anthropic', name: 'Claude (Anthropic)', group: 'key', tone: 'orange', icon: 'star', keyUrl: 'https://platform.claude.com/settings/keys',
+    { id: 'anthropic', name: 'Claude (API 키)', family: 'claude', tone: 'orange', icon: 'star', keyUrl: 'https://platform.claude.com/settings/keys', loginUrl: 'https://claude.ai/login',
       desc: 'Claude API 키로 연결합니다. 쓴 만큼 결제되며 Claude 구독과는 별개입니다.', gap: 400 },
-    { id: 'custom', name: '직접 입력', group: 'key', tone: 'gray', icon: 'chip', keyUrl: '',
-      desc: 'OpenAI 호환 주소를 직접 넣습니다. 내 컴퓨터의 Ollama·LM Studio도 연결할 수 있습니다.', gap: 300 },
-    { id: 'claude', name: 'Claude (이 페이지)', group: 'here', tone: 'orange', icon: 'star', keyUrl: '',
+    { id: 'claude', name: 'Claude (이 페이지)', family: 'claude', tone: 'orange', icon: 'star', keyUrl: '',
       desc: '지금 보고 있는 Claude 계정으로 바로 씁니다. 키가 필요 없습니다.', gap: 800 },
+    { id: 'openai', name: 'ChatGPT (API 키)', family: 'chatgpt', tone: 'green', icon: 'bolt', keyUrl: 'https://platform.openai.com/api-keys', loginUrl: 'https://chatgpt.com/',
+      desc: 'OpenAI API 키로 연결합니다. 쓴 만큼 결제되며 ChatGPT 구독과는 별개입니다.', gap: 400 },
+    { id: 'opencode', name: 'OpenCode', family: 'opencode', tone: 'teal', icon: 'chip', free: true, keyUrl: 'https://opencode.ai/download', loginUrl: 'https://opencode.ai/',
+      desc: '내 컴퓨터에서 OpenCode를 켜 두면 무료 모델을 바로 씁니다.', gap: 600 },
+    { id: 'openrouter', name: 'OpenRouter', family: 'other', tone: 'indigo', icon: 'globe', free: true, keyUrl: 'https://openrouter.ai/settings/keys',
+      desc: '가입만 하면 무료 모델을 쓸 수 있습니다. 키를 복사하지 않고 브라우저로 연결합니다.', gap: 3300 },
+    { id: 'relay', name: '내 채팅창에 붙여넣기', family: 'relay', tone: 'purple', icon: 'copy', keyUrl: '',
+      desc: '내가 로그인한 ChatGPT·Gemini·Claude 창에 글을 붙여넣고, 받은 답을 다시 붙여넣습니다. 키가 필요 없습니다.', gap: 0 },
+    { id: 'custom', name: '직접 입력', family: 'other', tone: 'gray', icon: 'chip', keyUrl: '',
+      desc: 'OpenAI 호환 주소를 직접 넣습니다. 내 컴퓨터의 Ollama·LM Studio도 연결할 수 있습니다.', gap: 300 },
   ];
   A.provider = (id) => A.PROVIDERS.find((p) => p.id === id) || null;
+  // 붙여넣기로 쓸 채팅 서비스
+  A.RELAY = {
+    chatgpt: { name: 'ChatGPT', url: 'https://chatgpt.com/' },
+    gemini: { name: 'Gemini', url: 'https://gemini.google.com/app' },
+    claude: { name: 'Claude', url: 'https://claude.ai/new' },
+  };
+  A.OPENCODE_BASE = 'http://127.0.0.1:4096';
+  A.CLAUDE_ARTIFACT = 'https://claude.ai/artifact/MGsM9QFEBebo8ka5GNF4BG';
+  // 캔버스가 키를 대신 넣어 주는 Gemini 모델(캔버스가 허용하는 이름은 바뀔 수 있어 되는 것을 찾는다)
+  A.CANVAS_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-preview-09-2025', 'gemini-flash-latest', 'gemini-3-flash-preview', 'gemini-2.5-flash-preview-05-20'];
+  // 한도에 걸렸을 때 이어 쓸 순서와, 따로 정하지 않았을 때 포함할 서비스(요금이 나갈 수 있는 것은 뺀다)
+  A.CHAIN_ORDER = ['opencode', 'openrouter', 'gemini', 'anthropic', 'openai', 'custom'];
+  A.CHAIN_DEFAULT = ['opencode', 'openrouter', 'gemini'];
 
-  const blankCfg = () => ({ provider: null, model: '', remember: true, freeOnly: true, keys: {}, custom: { base: 'http://localhost:11434/v1', model: '' }, models: {} });
+  const blankCfg = () => ({
+    provider: null, model: '', remember: true, freeOnly: true, keys: {}, custom: { base: 'http://localhost:11434/v1', model: '' }, models: {},
+    picks: {}, relayTo: 'chatgpt', opencode: { base: A.OPENCODE_BASE, password: '' }, chain: false, chainOn: {},
+  });
   A.cfg = blankCfg();
   A.loadCfg = () => {
     const raw = S.ls.get(CFG_KEY) || S.ss.get(CFG_KEY);
-    if (!raw) return;
-    try { A.cfg = Object.assign(blankCfg(), JSON.parse(raw)); } catch (e) { A.cfg = blankCfg(); }
-    if (A.cfg.provider === 'claude' && !S.env.artifact) A.cfg.provider = null;
+    if (raw) {
+      try { A.cfg = Object.assign(blankCfg(), JSON.parse(raw)); } catch (e) { A.cfg = blankCfg(); }
+      A.cfg.opencode = Object.assign(blankCfg().opencode, A.cfg.opencode);
+      if (A.cfg.provider === 'claude' && !S.env.artifact) A.cfg.provider = null;
+    }
+    // 캔버스에서는 키 없이 Gemini를 쓴다
+    if (S.env.canvas && !A.cfg.provider) { A.cfg.provider = 'gemini'; A.cfg.model = A.CANVAS_MODELS[0]; }
   };
   A.saveCfg = () => {
+    if (A.cfg.provider && A.cfg.model) A.cfg.picks[A.cfg.provider] = A.cfg.model; // 서비스마다 고른 모델을 기억해 이어 쓸 때 쓴다
     const raw = JSON.stringify(A.cfg);
     if (A.cfg.remember) { S.ls.set(CFG_KEY, raw); S.ss.del(CFG_KEY); }
     else { S.ls.del(CFG_KEY); S.ss.set(CFG_KEY, raw); }
@@ -45,15 +71,23 @@
     const pid = id || A.cfg.provider;
     if (!pid) return false;
     if (pid === 'claude') return S.env.artifact;
+    if (pid === 'relay') return true;
     if (pid === 'custom') return !!(A.cfg.custom.base && A.cfg.custom.model);
+    if (pid === 'opencode') return !!A.cfg.opencode.base;
+    if (pid === 'gemini' && S.env.canvas) return true;
     return !!A.keyOf(pid);
   };
   A.connected = () => A.ready() && !!A.model();
-  A.model = () => (A.cfg.provider === 'claude' ? 'claude' : A.cfg.model || '');
+  A.model = () => (A.cfg.provider === 'claude' ? 'claude' : A.cfg.provider === 'relay' ? 'relay' : A.cfg.model || '');
+  A.modelFor = (pid) => (pid === A.cfg.provider ? A.model() : (A.cfg.picks && A.cfg.picks[pid]) || '');
+  A.relayName = () => (A.RELAY[A.cfg.relayTo] || A.RELAY.chatgpt).name;
+  const shortModel = (pid, m) => (pid === 'opencode' ? String(m).replace(/^opencode\//, '') : m);
   A.label = () => {
     const p = A.provider(A.cfg.provider);
     if (!p || !A.connected()) return '';
-    return p.id === 'claude' ? 'Claude' : `${p.name.replace(/ \(.*\)$/, '')} · ${A.model()}`;
+    if (p.id === 'claude') return 'Claude';
+    if (p.id === 'relay') return `내 ${A.relayName()} 창 · 붙여넣기`;
+    return `${p.name.replace(/ \(.*\)$/, '')} · ${shortModel(p.id, A.model())}`;
   };
 
   // ── 오류를 사용자에게 보일 말로 ──────────────────────────────────────
@@ -88,8 +122,130 @@
     throw new AiError(msg, { status: s, detail: String(detail).slice(0, 240), retryAfter });
   }
 
+  // ── OpenCode: 내 컴퓨터에서 켠 서버에 연결 ───────────────────────────
+  // 글만 주고받는다. OpenCode는 원래 파일 수정·명령 실행 도구를 쓸 수 있으므로 보낼 때마다 도구를 전부 끈다.
+  const OC_TOOLS = ['invalid', 'question', 'bash', 'read', 'glob', 'grep', 'edit', 'write', 'task', 'webfetch', 'todowrite', 'websearch', 'skill', 'apply_patch'];
+  const OC_TIMEOUT = 150000;
+  let ocToolIds = null;
+  let ocBlocked = false;
+  const ocBase = () => String((A.cfg.opencode && A.cfg.opencode.base) || A.OPENCODE_BASE).replace(/\/+$/, '');
+  const utf8b64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(String(s))));
+  const ocHeaders = (json) => {
+    const h = json ? { 'content-type': 'application/json' } : {};
+    const pw = A.cfg.opencode && A.cfg.opencode.password;
+    if (pw) h.authorization = 'Basic ' + utf8b64('opencode:' + pw);
+    return h;
+  };
+  async function ocRequest(path, init) {
+    try {
+      return await request(ocBase() + path, Object.assign({ headers: ocHeaders(false) }, init));
+    } catch (e) {
+      if (e.aborted) throw e;
+      if (e.network) throw new AiError('내 컴퓨터의 OpenCode에 연결하지 못했습니다. OpenCode를 켠 창이 열려 있는지, 안내한 명령으로 시작했는지 확인해 주세요.', { network: true, opencode: true });
+      if (e.status === 401) throw new AiError('OpenCode에 비밀번호가 걸려 있습니다. 비밀번호를 넣어 주세요.', { status: 401, opencode: true, needPassword: true });
+      throw e;
+    }
+  }
+  const ocToolsOff = async (signal) => {
+    if (!ocToolIds) {
+      ocToolIds = OC_TOOLS.slice();
+      try {
+        const ids = await (await ocRequest('/experimental/tool/ids', { signal })).json();
+        if (Array.isArray(ids)) for (const id of ids) if (typeof id === 'string' && !ocToolIds.includes(id)) ocToolIds.push(id);
+      } catch (e) {
+        if (e.aborted) { ocToolIds = null; throw e; }
+      }
+    }
+    const off = {};
+    for (const id of ocToolIds) off[id] = false;
+    return off;
+  };
+  // 켜져 있는지 확인하고, 쓸 수 있는 모델(무료 먼저)을 돌려준다
+  A.opencodeInfo = async (signal) => {
+    const health = await (await ocRequest('/global/health', { signal })).json();
+    if (!health || health.healthy === false) throw new AiError('OpenCode가 아직 준비되지 않았습니다. 잠시 뒤 다시 확인해 주세요.', { opencode: true });
+    const data = await (await ocRequest('/config/providers', { signal })).json();
+    const defaults = data.default || {};
+    const models = [];
+    for (const p of data.providers || []) {
+      for (const id of Object.keys(p.models || {})) {
+        const m = p.models[id] || {};
+        if (m.status === 'deprecated') continue;
+        const free = !!m.cost && m.cost.input === 0 && m.cost.output === 0;
+        models.push({ id: p.id + '/' + id, name: (p.name || p.id) + ' · ' + (m.name || id), free, def: defaults[p.id] === id, provider: p.id });
+      }
+    }
+    models.sort((a, b) => (b.free - a.free) || (b.def - a.def) || a.name.localeCompare(b.name, 'ko'));
+    return { version: health.version || '', models };
+  };
+  function ocError(err) {
+    const d = (err && err.data) || {};
+    const raw = String(d.message || (err && err.message) || (err && err.name) || '');
+    const detail = raw.slice(0, 240);
+    if (err && err.name === 'MessageAbortedError') return new AiError('작업을 멈췄습니다.', { aborted: true });
+    if (/free usage limit|usage limit|limit reached|quota|rate.?limit|too many/i.test(raw) || d.statusCode === 429) {
+      return new AiError('OpenCode 무료 사용 한도에 걸렸습니다. 잠시 뒤 다시 하거나 다른 연결로 이어 쓰세요.', { status: 429, opencode: true, limit: true, detail });
+    }
+    if ((err && err.name === 'ProviderAuthError') || d.statusCode === 401 || d.statusCode === 403) {
+      return new AiError('OpenCode에서 이 모델을 쓰려면 로그인이 필요합니다. 무료 모델을 고르거나 OpenCode에서 로그인해 주세요.', { status: 401, opencode: true, detail });
+    }
+    return new AiError('OpenCode에서 오류가 났습니다.', { status: d.statusCode >= 500 ? d.statusCode : 0, opencode: true, detail });
+  }
+  function ocCleanup(sid, running) {
+    const go = (method, path) => { try { root.fetch(ocBase() + path, { method, headers: ocHeaders(false) }).catch(() => {}); } catch (e) { /* 무시 */ } };
+    if (running) go('POST', `/session/${encodeURIComponent(sid)}/abort`);
+    go('DELETE', `/session/${encodeURIComponent(sid)}`);
+  }
+  async function opencodeChat({ system, user, signal, model }) {
+    if (ocBlocked) throw new AiError('OpenCode가 도구를 쓰려 해서 안전을 위해 이 연결을 멈췄습니다. 페이지를 새로 연 뒤 다시 시도해 주세요.', { opencode: true, unsafe: true });
+    const at = String(model || '').indexOf('/');
+    if (at < 1) throw new AiError('OpenCode에서 쓸 모델을 먼저 골라 주세요.', { opencode: true });
+    const providerID = model.slice(0, at);
+    const modelID = model.slice(at + 1);
+    if (signal && signal.aborted) throw new AiError('작업을 멈췄습니다.', { aborted: true });
+    const ctl = new AbortController();
+    const onAbort = () => ctl.abort();
+    if (signal) signal.addEventListener('abort', onAbort);
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; ctl.abort(); }, OC_TIMEOUT);
+    let sid = '';
+    let done = false;
+    try {
+      const tools = await ocToolsOff(ctl.signal);
+      const made = await (await ocRequest('/session', { method: 'POST', signal: ctl.signal, headers: ocHeaders(true), body: JSON.stringify({ title: '생기부 초안 스튜디오' }) })).json();
+      sid = made && made.id;
+      if (!sid) throw new AiError('OpenCode에서 대화를 시작하지 못했습니다.', { opencode: true });
+      const res = await ocRequest(`/session/${encodeURIComponent(sid)}/message`, {
+        method: 'POST', signal: ctl.signal, headers: ocHeaders(true),
+        body: JSON.stringify({ model: { providerID, modelID }, system, tools, parts: [{ type: 'text', text: user }] }),
+      });
+      const data = await res.json();
+      done = true;
+      const parts = data.parts || [];
+      if (parts.some((p) => p.type === 'tool' || p.type === 'patch')) {
+        ocBlocked = true;
+        throw new AiError('OpenCode가 도구를 쓰려 해서 안전을 위해 이 연결을 멈췄습니다. 페이지를 새로 연 뒤 다시 시도해 주세요.', { opencode: true, unsafe: true });
+      }
+      if (data.info && data.info.error) throw ocError(data.info.error);
+      const text = parts.filter((p) => p.type === 'text' && !p.synthetic).map((p) => p.text || '').join('');
+      if (!text.trim()) throw new AiError('AI가 답을 내놓지 않았습니다. 다른 모델로 다시 해 주세요.', { opencode: true });
+      return text;
+    } catch (e) {
+      if (timedOut) throw new AiError(`OpenCode가 ${OC_TIMEOUT / 1000}초 안에 답하지 않았습니다. 무료 한도에 걸렸거나 모델이 바쁜 것일 수 있습니다.`, { status: 429, opencode: true, timeout: true });
+      throw e;
+    } finally {
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', onAbort);
+      if (sid) ocCleanup(sid, !done);
+    }
+  }
+  // 이 페이지 주소를 허용해 OpenCode를 켜는 명령(복사해서 터미널에 붙여넣는다)
+  A.opencodeCommand = () => `opencode serve --port 4096 --hostname 127.0.0.1 --cors ${S.env.origin || 'https://sgbstudio.vercel.app'}`;
+  A.opencodeResetBlock = () => { ocBlocked = false; };
+
   // ── 모델 목록 ───────────────────────────────────────────────────────
   A.listModels = async (pid, key) => {
+    if (pid === 'opencode') return (await A.opencodeInfo()).models;
     if (pid === 'openrouter') {
       const res = await request('https://openrouter.ai/api/v1/models', {});
       const data = (await res.json()).data || [];
@@ -141,6 +297,7 @@
     else if (pid === 'gemini') m = find(/flash/, /(lite|preview|exp|thinking|8b)/) || find(/flash/, /(lite|8b)/) || list[0];
     else if (pid === 'openai') m = find(/mini/, /(nano|preview)/) || list[0];
     else if (pid === 'anthropic') m = find(/sonnet/) || find(/haiku/) || list[0];
+    else if (pid === 'opencode') m = list.find((x) => x.free && x.def) || list.find((x) => x.free) || list.find((x) => x.def) || list[0];
     else m = list[0];
     return m ? m.id : '';
   };
@@ -173,11 +330,47 @@
     if (sc.count) A.scrubbed = (A.scrubbed || 0) + sc.count;
     return A.chatRaw(Object.assign({}, args, { user: sc.text }));
   };
-  A.chatRaw = async ({ system, user, signal, maxTokens, provider, model, temperature }) => {
+  const geminiBody = (system, user, temp) => JSON.stringify({
+    systemInstruction: { parts: [{ text: system }] },
+    contents: [{ role: 'user', parts: [{ text: user }] }],
+    generationConfig: { temperature: temp },
+  });
+  const geminiText = (data) => {
+    const cand = data.candidates && data.candidates[0];
+    const text = cand && cand.content && (cand.content.parts || []).map((p) => p.text || '').join('');
+    if (!text) throw new AiError('AI가 답을 내놓지 않았습니다. 내용을 바꾸거나 다른 모델로 다시 해 주세요.', { detail: (data.promptFeedback && data.promptFeedback.blockReason) || (cand && cand.finishReason) || '' });
+    return text;
+  };
+  // Gemini 캔버스 안에서는 키 없이 부른다(캔버스가 호출을 대신 인증해 준다). 허용되는 모델 이름이 바뀔 수 있어, 되는 것을 찾아 쓴다.
+  async function canvasGemini({ system, user, signal, temp, model }) {
+    const order = [model].concat(A.CANVAS_MODELS.filter((m) => m !== model)).filter(Boolean);
+    let last = null;
+    for (const m of order) {
+      try {
+        const res = await request(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=`, {
+          method: 'POST', signal, headers: { 'content-type': 'application/json' }, body: geminiBody(system, user, temp),
+        });
+        const text = geminiText(await res.json());
+        if (m !== A.cfg.model) { A.cfg.model = m; A.saveCfg(); }
+        return text;
+      } catch (e) {
+        if (e.aborted) throw e;
+        last = e;
+        if (!(e.status === 400 || e.status === 403 || e.status === 404)) throw e;
+      }
+    }
+    throw last || new AiError('Gemini 캔버스에서 답을 받지 못했습니다.');
+  }
+  A.chatRaw = async ({ system, user, signal, maxTokens, provider, model, temperature, meta }) => {
     const temp = typeof temperature === 'number' ? temperature : 0.5; // 학생마다 다른 글을 받을 때는 조금 높인다
     const pid = provider || A.cfg.provider;
     const mdl = model || A.model();
     const key = A.keyOf(pid);
+    if (pid === 'relay') {
+      if (!A.relayHandler) throw new AiError('붙여넣기 연결은 화면을 보고 있을 때만 쓸 수 있습니다.', { unavailable: true });
+      return A.relayHandler({ system, user, signal, service: A.cfg.relayTo, meta });
+    }
+    if (pid === 'opencode') return opencodeChat({ system, user, signal, model: mdl });
     if (pid === 'claude') {
       const sample = await root.claude.use('sample');
       if (!sample) throw new AiError('이 화면에서는 Claude를 쓸 수 없습니다.', { unavailable: true });
@@ -196,19 +389,11 @@
       }
     }
     if (pid === 'gemini') {
+      if (!key && S.env.canvas) return canvasGemini({ system, user, signal, temp, model: mdl });
       const res = await request(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(mdl)}:generateContent`, {
-        method: 'POST', signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: system }] },
-          contents: [{ role: 'user', parts: [{ text: user }] }],
-          generationConfig: { temperature: temp },
-        }),
+        method: 'POST', signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: geminiBody(system, user, temp),
       });
-      const data = await res.json();
-      const cand = data.candidates && data.candidates[0];
-      const text = cand && cand.content && (cand.content.parts || []).map((p) => p.text || '').join('');
-      if (!text) throw new AiError('AI가 답을 내놓지 않았습니다. 내용을 바꾸거나 다른 모델로 다시 해 주세요.', { detail: (data.promptFeedback && data.promptFeedback.blockReason) || (cand && cand.finishReason) || '' });
-      return text;
+      return geminiText(await res.json());
     }
     if (pid === 'anthropic') {
       const res = await request('https://api.anthropic.com/v1/messages', {
@@ -236,19 +421,99 @@
     return text;
   };
 
-  // 한도에 걸리면 잠시 기다렸다 다시(최대 2번)
-  A.chatRetry = async (args) => {
+  // ── 한도에 걸렸을 때 이어 쓰기 ───────────────────────────────────────
+  // 내가 연결해 둔 서비스(내 키, 내 컴퓨터의 OpenCode, 무료 모델)만 차례로 쓴다. 새 계정을 만들거나 한도를 피해 가지 않는다.
+  const cooldown = {};
+  A.cooling = (id) => Math.max(0, (cooldown[id] || 0) - Date.now());
+  A.resetCooldown = () => { for (const k of Object.keys(cooldown)) delete cooldown[k]; };
+  const coolDown = (route, e) => {
+    let ms = 60000;
+    if (e.status === 401 || e.status === 402 || e.status === 403 || e.status === 404) ms = 600000; // 설정 문제는 오래 쉰다
+    else if (e.limit || (e.opencode && e.status === 429)) ms = 600000;
+    else if (e.status === 429) ms = 90000;
+    cooldown[route] = Date.now() + Math.max(ms, (+e.retryAfter || 0) * 1000);
+  };
+  // 쓸 수 있는 연결 순서: 지금 연결을 맨 앞에, 이어 쓰기로 켠 나머지를 정해 둔 순서대로
+  A.chainRoutes = () => {
+    const first = A.cfg.provider;
+    const list = [];
+    if (first) list.push(first);
+    if (first === 'relay' || first === 'claude') return list; // 붙여넣기와 이 페이지의 Claude는 단독으로만 쓴다
+    const on = A.cfg.chainOn || {};
+    for (const id of A.CHAIN_ORDER) {
+      if (id === first) continue;
+      const enabled = id in on ? !!on[id] : A.CHAIN_DEFAULT.includes(id);
+      if (enabled && A.ready(id) && A.modelFor(id)) list.push(id);
+    }
+    return list;
+  };
+  A.chainCount = () => (A.cfg.chain ? A.chainRoutes().length : 1);
+
+  // 한 연결에서: 한도·서버 문제면 잠시 기다렸다 다시. 다른 연결이 남았으면 기다리지 않고 넘어간다.
+  async function attemptRoute(route, args, more) {
+    const call = Object.assign({}, args, { provider: route, model: (args.provider === route && args.model) || A.modelFor(route) });
     for (let attempt = 0; ; attempt += 1) {
       try {
-        return await A.chat(args);
+        return await A.chat(call);
       } catch (e) {
-        const retriable = e.status === 429 || (e.status >= 500 && e.status < 600);
-        if (!retriable || attempt >= 2 || (args.signal && args.signal.aborted)) throw e;
-        const wait = Math.min(40000, Math.max(e.retryAfter * 1000, 6000 * (attempt + 1)));
+        const limit = e.status === 429;
+        const retriable = (limit || (e.status >= 500 && e.status < 600)) && !e.timeout && !e.limit;
+        if (!retriable || attempt >= (more ? 1 : 2) || (args.signal && args.signal.aborted)) throw e;
+        if (more && limit) throw e;
+        const wait = Math.min(40000, Math.max((+e.retryAfter || 0) * 1000, 6000 * (attempt + 1)));
         if (args.onWait) args.onWait(Math.round(wait / 1000));
         await S.sleep(wait);
       }
     }
+  }
+  A.onSwitch = null;
+  A.lastRoute = '';
+  A.chatRetry = async (args) => {
+    let routes = !args.provider && A.cfg.chain ? A.chainRoutes() : [args.provider || A.cfg.provider];
+    if (!routes.length) routes = [A.cfg.provider];
+    const rested = (r) => A.cooling(r) > 0;
+    const order = routes.filter((r) => !rested(r)).concat(routes.filter(rested).sort((a, b) => A.cooling(a) - A.cooling(b)));
+    let last = null;
+    for (let k = 0; k < order.length; k += 1) {
+      const route = order[k];
+      const more = k < order.length - 1;
+      try {
+        const out = await attemptRoute(route, args, more);
+        A.lastRoute = route;
+        return out;
+      } catch (e) {
+        if (e.aborted || (args.signal && args.signal.aborted)) throw e;
+        last = e;
+        if (!more) throw e;
+        coolDown(route, e);
+        if (A.onSwitch) A.onSwitch({ from: route, to: order[k + 1], reason: e.message });
+      }
+    }
+    throw last;
+  };
+
+  // 한 번에 보내는 묶음의 크기 배수(복사·붙여넣기는 오갈 때마다 사람이 움직이므로 크게 묶는다)
+  A.batchScale = () => (A.cfg.provider === 'relay' ? 3 : 1);
+  // 연결 고르기·모델 바꾸기
+  A.use = (pid) => {
+    const pick = pid === 'claude' || pid === 'relay' ? '' : (A.cfg.picks && A.cfg.picks[pid]) || (pid === A.cfg.provider ? A.cfg.model : '') || '';
+    A.cfg.provider = pid;
+    A.cfg.model = pick;
+    A.saveCfg();
+  };
+  A.setModel = (pid, model) => {
+    A.cfg.picks[pid] = model;
+    if (pid === A.cfg.provider) A.cfg.model = model;
+    A.saveCfg();
+  };
+  // 한 서비스의 연결 정보(키·모델 목록·고른 모델)만 지운다
+  A.forget = (pid) => {
+    delete A.cfg.keys[pid];
+    delete A.cfg.models[pid];
+    delete A.cfg.picks[pid];
+    if (A.cfg.chainOn) delete A.cfg.chainOn[pid];
+    if (A.cfg.provider === pid) { A.cfg.provider = null; A.cfg.model = ''; }
+    A.saveCfg();
   };
 
   // 답에서 JSON만 꺼내기
@@ -266,7 +531,38 @@
     throw new AiError('AI의 답을 읽지 못했습니다. 다시 하거나 다른 모델을 골라 주세요.', { badJson: true });
   };
 
+  // 키로 연결: 모델 목록을 받아 보며 키가 맞는지 확인하고, 이 연결을 쓰도록 한다
+  A.connectKey = async (pid, key) => {
+    if (!key && pid !== 'custom') throw new AiError('키를 붙여넣어 주세요.');
+    let models = [];
+    try { models = await A.listModels(pid, key); } catch (e) {
+      if (pid === 'anthropic' && !e.status && !e.aborted) models = A.FALLBACK_MODELS.anthropic.map((id) => ({ id, name: id }));
+      else if (pid !== 'custom') throw e;
+    }
+    if (key) A.cfg.keys[pid] = key; else delete A.cfg.keys[pid];
+    A.cfg.models[pid] = models.slice(0, 200);
+    const model = pid === 'custom' ? (A.cfg.custom.model || A.pickModel(pid, models)) : A.pickModel(pid, models, A.cfg.freeOnly);
+    A.cfg.provider = pid;
+    A.cfg.model = model;
+    A.saveCfg();
+    return { models, model };
+  };
+  // OpenCode 연결: 켜져 있는지 확인하고 쓸 수 있는 모델(무료 먼저)을 받아 온다
+  A.connectOpencode = async (signal) => {
+    ocBlocked = false;
+    const info = await A.opencodeInfo(signal);
+    if (!info.models.length) throw new AiError('OpenCode에서 쓸 수 있는 모델을 찾지 못했습니다. OpenCode를 한 번 열어 모델을 확인해 주세요.', { opencode: true });
+    A.cfg.models.opencode = info.models;
+    const kept = A.cfg.picks.opencode;
+    const model = kept && info.models.some((m) => m.id === kept) ? kept : A.pickModel('opencode', info.models);
+    A.cfg.provider = 'opencode';
+    A.cfg.model = model;
+    A.saveCfg();
+    return Object.assign({ model }, info);
+  };
+
   A.test = async () => {
+    if (A.cfg.provider === 'relay') throw new AiError('붙여넣기 연결은 시험하지 않습니다. 초안을 만들 때 안내 창이 열립니다.');
     const t0 = Date.now();
     const text = await A.chat({ system: '짧게 답합니다.', user: "'연결됨'이라고만 답하세요." });
     return { ms: Date.now() - t0, text: String(text).trim().slice(0, 40) };
@@ -412,16 +708,21 @@
   };
 
   // 여러 묶음을 차례로 실행(서비스별 간격을 두어 한도를 넘지 않게)
+  // 쉬는 시간: 방금 쓴 연결 기준(이어 쓰기로 다른 연결을 쓰고 있으면 그쪽 기준)
+  A.gapNow = () => {
+    const p = A.provider(A.lastRoute || A.cfg.provider);
+    return p && typeof p.gap === 'number' ? p.gap : 400;
+  };
   A.runBatches = async (batches, { onProgress, signal, onWait } = {}) => {
-    const gap = (A.provider(A.cfg.provider) || {}).gap || 400;
+    A.lastRoute = '';
     const out = [];
     for (let i = 0; i < batches.length; i += 1) {
       if (signal && signal.aborted) throw new AiError('작업을 멈췄습니다.', { aborted: true });
       if (onProgress) onProgress(i, batches.length);
-      const text = await A.chatRetry({ system: SYSTEM, user: batches[i].prompt, signal, onWait, maxTokens: batches[i].maxTokens });
+      const text = await A.chatRetry({ system: SYSTEM, user: batches[i].prompt, signal, onWait, maxTokens: batches[i].maxTokens, meta: { i, n: batches.length } });
       out.push(A.parseJson(text));
       if (batches[i].apply) batches[i].apply(out[out.length - 1]);
-      if (i < batches.length - 1) await S.sleep(gap);
+      if (i < batches.length - 1) await S.sleep(A.gapNow());
     }
     if (onProgress) onProgress(batches.length, batches.length);
     return out;

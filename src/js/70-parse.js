@@ -337,23 +337,38 @@
   }
 
   // ── PDF (pdf.js) ────────────────────────────────────────────────────
+  // 웹사이트로 열었을 때는 vendor 폴더의 pdf.js를 쓴다. 한 파일로 된 판(Claude 아티팩트·Gemini 캔버스)에는 vendor 폴더가
+  // 따라가지 않으므로, 같은 버전·같은 내용인 공개 CDN(cdnjs)의 사본을 불러온다. 무결성(SRI) 값을 붙여, 내용이 다르면 실행하지 않는다.
+  const PDFJS_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+  const PDFJS_SRI = {
+    'pdf.min.js': 'sha512-q+4liFwdPC/bNdhUpZx6aXDx/h77yEQtn4I1slHydcbZK34nLaR3cAeYSJshoxIOq3mjEf7xJE8YWIUHMn+oCQ==',
+    'pdf.worker.min.js': 'sha512-BbrZ76UNZq5BhH7LL7pn9A4TKQpQeNCHOo65/akfelcIBbcVvYWOFQKPXIrykE3qZxYjmDX573oa4Ywsc7rpTw==',
+  };
+  const oneFile = () => !!(S.env && (S.env.artifact || S.env.canvas));
   let pdfReady = null;
-  function loadScript(src) {
+  function loadScript(src, integrity) {
     return new Promise((resolve, reject) => {
       const el = document.createElement('script');
+      if (integrity) { el.integrity = integrity; el.crossOrigin = 'anonymous'; }
       el.src = src;
       el.onload = resolve;
-      el.onerror = () => reject(new Error('PDF 읽기 도구를 불러오지 못했습니다.'));
+      el.onerror = () => { el.remove(); reject(new Error('PDF 읽기 도구를 불러오지 못했습니다.')); };
       document.head.appendChild(el);
     });
   }
+  const loadPdfScript = (name) => {
+    const local = () => loadScript((S.base || '') + 'vendor/' + name);
+    return oneFile() ? loadScript(PDFJS_CDN + name, PDFJS_SRI[name]).catch(local) : local();
+  };
   function ensurePdf() {
     if (!pdfReady) {
-      const base = S.base || '';
       // 워커 스크립트를 먼저 올려 두면 pdf.js가 별도 워커 없이 이 창에서 처리한다(file:// 에서도 동작).
-      pdfReady = (root.pdfjsWorker ? Promise.resolve() : loadScript(base + 'vendor/pdf.worker.min.js'))
-        .then(() => (root.pdfjsLib ? null : loadScript(base + 'vendor/pdf.min.js')))
-        .catch((e) => { pdfReady = null; throw e; });
+      pdfReady = (root.pdfjsWorker ? Promise.resolve() : loadPdfScript('pdf.worker.min.js'))
+        .then(() => (root.pdfjsLib ? null : loadPdfScript('pdf.min.js')))
+        .catch((e) => {
+          pdfReady = null;
+          throw oneFile() ? new Error('PDF 읽기 도구를 불러오지 못했습니다. 이 화면에서는 한글(HWPX·HWP) 파일을 올리거나, 웹사이트 주소로 연 화면에서 PDF를 올려 주세요.') : e;
+        });
     }
     return pdfReady;
   }

@@ -1,6 +1,7 @@
 // 빌드: src → dist (설치할 것 없음. node tools/build.mjs)
 //  dist/index.html + app.css + app.js + data/ + vendor/  … 어느 정적 호스팅에나 그대로 올릴 수 있다
-//  dist/artifact.html                                   … Claude 아티팩트용(스타일·스크립트 내장)
+//  dist/artifact.html                                   … Claude 아티팩트용(스타일·스크립트·성취기준 내장)
+//  dist/gemini-canvas-{elem,mid,high}.html              … Gemini 캔버스에 붙여넣는 한 파일 판(학교급별, 성취기준 내장)
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, cpSync, rmSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -90,8 +91,11 @@ ${NOSCRIPT}
 </html>
 `);
 
+// 한 파일 판(아티팩트·캔버스): 성취기준 데이터를 글 속에 미리 넣어 두면 따로 불러올 파일이 없다
+const esc = (text) => text.replace(/<\/script/gi, '<\\/script');
+const stdJs = (k) => esc(read(`data/std-${k}.js`));
+
 // 아티팩트용: 머리·몸통 태그 없이 내용만(게시할 때 틀이 씌워진다)
-const safeJs = js.replace(/<\/script/gi, '<\\/script');
 writeFileSync(join(dist, 'artifact.html'), `<title>${TITLE}</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 ${FONT}
@@ -101,9 +105,43 @@ ${css}
 <div id="app"></div>
 ${NOSCRIPT}
 <script>
-${safeJs}
+${['elem', 'mid', 'high'].map(stdJs).join('\n')}
+</script>
+<script>
+${esc(js)}
 </script>
 `);
+
+// Gemini 캔버스용: 선생님이 복사해 캔버스에 붙여넣는 완결된 HTML(학교급 하나의 성취기준만 담는다)
+const CANVAS = {};
+for (const k of ['elem', 'mid', 'high']) {
+  const file = `gemini-canvas-${k}.html`;
+  CANVAS[k] = file;
+  writeFileSync(join(dist, file), `<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>${TITLE}</title>
+${FONT}
+<style>
+${css}
+</style>
+</head>
+<body>
+<div id="app"></div>
+${NOSCRIPT}
+<script>window.SGB_CANVAS = true;</script>
+<script>
+${stdJs(k)}
+</script>
+<script>
+${esc(js)}
+</script>
+</body>
+</html>
+`);
+}
 
 cpSync(join(root, 'data'), join(dist, 'data'), { recursive: true, filter: (p) => !/bank2?\.js$/.test(p) });
 mkdirSync(join(dist, 'vendor'), { recursive: true });
@@ -112,6 +150,6 @@ for (const f of ['pdf.min.js', 'pdf.worker.min.js', 'cmaps.js', 'pdfjs-LICENSE.t
 for (const f of ['favicon.svg', 'og.png']) if (existsSync(join(root, 'assets', f))) cpSync(join(root, 'assets', f), join(dist, f));
 
 const kb = (s) => (Buffer.byteLength(s) / 1024).toFixed(0) + 'KB';
-console.log(`dist/app.js ${kb(js)} · app.css ${kb(css)} · artifact.html ${kb(readFileSync(join(dist, 'artifact.html'), 'utf8'))}`);
+console.log(`dist/app.js ${kb(js)} · app.css ${kb(css)} · artifact.html ${kb(readFileSync(join(dist, 'artifact.html'), 'utf8'))} · canvas ${Object.values(CANVAS).map((f) => kb(readFileSync(join(dist, f), 'utf8'))).join('/')}`);
 // 호스팅(Vercel)에는 아티팩트용 조각을 올리지 않는다
 if (process.env.VERCEL) rmSync(join(dist, 'artifact.html'));

@@ -30,7 +30,7 @@
     const prog = U.progress('AI로 문장을 다듬는 중', () => ctl.abort());
     let done = 0;
     try {
-      const batches = S.ai.chunk(list, Math.max(2, (store.state.opts.batch || 4) * 2)).map((part) => {
+      const batches = S.ai.chunk(list, Math.max(2, (store.state.opts.batch || 4) * 2) * S.ai.batchScale()).map((part) => {
         const payload = {};
         for (const no of part) payload[no] = input[no];
         return {

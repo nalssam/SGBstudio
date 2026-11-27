@@ -32,7 +32,7 @@ const check = (name, ok, extra) => { if (!ok) failed += 1; console.log(`${ok ? '
   await page.locator('.gate-grade[data-school="elem"][data-grade="3"]').click();
   await page.waitForSelector('.nav-item');
   check('시작 화면이 뜬다', await page.locator('.hero h1').count() === 1);
-  check('초등 길잡이: 교과·창체·행발·점검', (await page.locator('.nav-item .nm').allTextContents()).join(',') === '시작,평가 설정,평가 입력,교과,창체,행발,점검,내보내기');
+  check('초등 길잡이: 교과·창체·행발·점검', (await page.locator('.nav-item .nm').allTextContents()).join(',') === '시작,평가 설정,AI 연결,평가 입력,교과,창체,행발,점검,내보내기');
   check('예시 자료가 채워진다', await page.evaluate(() => SGB.store.state.subjects.length) === 4);
   await shot('01-start');
 
@@ -222,17 +222,43 @@ const check = (name, ok, extra) => { if (!ok) failed += 1; console.log(`${ok ? '
   check('표 열 구성', tsv >= 7, String(tsv));
 
   check('엑셀 만들기', await page.evaluate(() => { const t = SGB.buildExportTable(); const u8 = SGB.xlsx.write([{ name: 'a', rows: [['번호'], [1]] }]); return u8.length > 500 && t.rows.length === 24; }));
-  check('나이스 옮기기 안내', await page.locator('.steps li').count() === 4);
+  check('나이스 옮기기 안내', await page.locator('section.card', { hasText: '나이스로 옮기는 순서' }).first().locator('ol.steps li').count() === 4);
 
-  // AI 연결 창
+  // 나이스 자동 입력 카드: 번호 표로 줄 맞추기, 스크립트 만들기
+  check('나이스 자동 입력 카드가 있다', await page.locator('.neis-card').count() === 1);
+  const chipCls = () => page.locator('.neis-card .nchips .nchip').evaluateAll((els) => els.slice(0, 6).map((e) => e.className.replace('nchip ', '')).join(','));
+  const before = await chipCls();
+  await page.locator('.neis-card .nchips .nchip').nth(2).click();
+  await page.locator('.neis-card .nchips .nchip').nth(4).click();
+  await page.locator('.neis-card .nchips .nchip').nth(4).click();
+  const after = await chipCls();
+  check('번호를 누르면 전출 등·목록에 줄 없음으로 바뀐다', before !== after && after.split(',')[2] === 'm' && after.split(',')[4] === 'g', before + ' → ' + after);
+  const ahk = await page.evaluate(() => { const n = SGB.store.state.neis; const t = SGB.buildExportTable(); const ci = Math.max(0, t.cols.findIndex((c) => c.id === n.col)); const plan = SGB.neis.plan(t, ci, n, { limit: () => 0, bytes: SGB.ko.bytes }); return SGB.neis.script(plan, n, { klass: SGB.store.classLabel() }); });
+  check('스크립트: BOM·v2 선언·건너뜀 줄', ahk.charCodeAt(0) === 0xfeff && /#Requires AutoHotkey v2\.0/.test(ahk) && /SgbRow\(3, "s"\)/.test(ahk) && /SgbRow\(5, "g"\)/.test(ahk));
+  await shot('10b-neis');
+  await page.locator('.neis-card .seg button', { hasText: '↓' }).click();
+  check('이동 키를 ↓로 바꾸면 스크립트에 반영된다', await page.evaluate(() => SGB.neis.nextKeys(SGB.store.state.neis)) === '{Down}');
+  // 스크립트 내려받기: UTF-8(BOM)·CRLF 파일로 저장된다
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '스크립트 받기 (.ahk)' }).click()]);
+  const saved = fs.readFileSync(await dl.path());
+  const text = saved.toString('utf8');
+  check('스크립트 파일: UTF-8 BOM·AutoHotkey v2·CRLF', saved[0] === 0xef && saved[1] === 0xbb && saved[2] === 0xbf && /^\uFEFF#Requires AutoHotkey v2\.0\r\n/.test(text) && !/[^\r]\n/.test(text));
+  check('스크립트 파일: 이동 키·건너뜀·목록에 없는 줄이 들어 있다', /NEXT_KEYS := "\{Down\}"/.test(text) && /SgbRow\(3, "s"\)/.test(text) && /SgbRow\(5, "g"\)/.test(text) && /F7::SgbStart\(TEST_COUNT\)/.test(text));
+  const rowNos = (text.match(/^SgbRow\((\d+),/gm) || []).map((x) => +/\d+/.exec(x)[0]);
+  check('스크립트 파일: 학생은 번호로만 적힌다(1~24번 차례대로)', rowNos.length === 24 && rowNos.every((n, k) => n === k + 1), rowNos.join(','));
+
+  // AI 연결 화면(길잡이의 AI 단추)
+  const aiCard = (title) => page.locator('.ai-card').filter({ has: page.locator('h2', { hasText: title }) });
   await page.locator('.pill-btn').click();
-  await page.waitForSelector('.modal .prov');
-  check('AI 연결 창이 열린다', await page.locator('.modal .prov').count() >= 5);
+  await page.waitForSelector('.ai-panel .ai-card');
+  check('AI 연결: 길잡이에서 현재 화면으로 표시된다', (await page.locator('.nav-item[aria-current="page"]').getAttribute('data-v')) === 'ai');
+  check('AI 연결 화면: 제미나이·클로드·ChatGPT·OpenCode·OpenRouter 카드', await page.locator('.ai-card').count() >= 5);
+  check('제미나이: 캔버스용 코드 복사 단추와 API 키 받기 링크', await aiCard('Google Gemini').getByText('캔버스용 코드 복사').count() === 1 && (await aiCard('Google Gemini').locator('a[href^="https://aistudio.google.com"]').count()) >= 1);
+  check('클로드: 로그인·아티팩트 열기·키 받기 링크', (await aiCard('Claude').locator('a[href^="https://claude.ai/artifact"]').count()) === 1 && (await aiCard('Claude').locator('a[href^="https://claude.ai/login"]').count()) >= 1 && (await aiCard('Claude').locator('a[href^="https://platform.claude.com"]').count()) >= 1);
+  check('ChatGPT: 열기와 키 받기 링크', (await aiCard('ChatGPT').locator('a[href^="https://chatgpt.com"]').count()) >= 1 && (await aiCard('ChatGPT').locator('a[href^="https://platform.openai.com"]').count()) >= 1);
+  check('OpenCode: 실행 명령을 보여 준다', /opencode serve .*--cors/.test(await page.locator('.ai-card .cmd code').first().textContent()));
+  check('바깥 링크는 새 창에서 안전하게 열린다', await page.locator('.ai-card a[href^="http"]').evaluateAll((as) => as.length > 8 && as.every((a) => a.target === '_blank' && /noopener/.test(a.rel))));
   await shot('11-ai');
-  await page.locator('.modal .prov', { hasText: 'Google Gemini' }).click();
-  await page.waitForTimeout(100);
-  await shot('12-ai-gemini');
-  await page.keyboard.press('Escape');
 
   // 중학교 1학년(자유학기) 과목 담당 → 새 반
   await page.locator('.level-btn').click();
@@ -243,7 +269,7 @@ const check = (name, ok, extra) => { if (!ok) failed += 1; console.log(`${ok ? '
   await page.waitForSelector('.nav-item');
   const mid = await page.evaluate(() => ({ m: SGB.store.state.meta, scale: SGB.store.state.scale.labels.join(''), nav: [...document.querySelectorAll('.nav-item .nm')].map((x) => x.textContent).join(',') }));
   check('중1 입장: 예시 자료는 비우고 A~E 척도', mid.m.school === 'mid' && mid.m.freeSem && mid.scale === 'ABCDE' && !mid.m.demo, JSON.stringify(mid.m));
-  check('중학교 길잡이: 세특·행특', mid.nav === '시작,평가 설정,성취도 입력,세특,창체,행특,점검,내보내기', mid.nav);
+  check('중학교 길잡이: 세특·행특', mid.nav === '시작,평가 설정,AI 연결,성취도 입력,세특,창체,행특,점검,내보내기', mid.nav);
   await shot('40-mid-start');
   await page.evaluate(() => { const s = SGB.store.addSubject('과학'); SGB.store.addItem(s.id, { area: '물질의 구성', element: '원소와 원자 모형 탐구', stds: [{ code: '9과05-01', text: '물질을 구성하는 기본 성분을 원소로 설명할 수 있다.' }] }); SGB.store.state.meta.count = 6; SGB.store.touch(); });
   await go('activity');
@@ -287,7 +313,7 @@ const check = (name, ok, extra) => { if (!ok) failed += 1; console.log(`${ok ? '
   await page.locator('.gate-grade[data-school="high"][data-grade="2"]').click();
   await page.waitForSelector('.nav-item');
   const high = await page.evaluate(() => [...document.querySelectorAll('.nav-item .nm')].map((x) => x.textContent).join(','));
-  check('고등 과목 담당 길잡이: 창체·행특 없음', high === '시작,평가 설정,성취도 입력,세특,점검,내보내기', high);
+  check('고등 과목 담당 길잡이: 창체·행특 없음', high === '시작,평가 설정,AI 연결,성취도 입력,세특,점검,내보내기', high);
   await shot('50-high-start');
   await page.evaluate(() => { const s = SGB.store.addSubject('통합과학'); SGB.store.addItem(s.id, { element: '탐구' }); SGB.store.state.meta.count = 4; SGB.store.setDraft('subj', s.id, 1, { t: '한빛고등학교 축제에서 실험을 발표하고 모의고사 성적이 오름.', src: 'edit' }); SGB.store.touch(); });
   await go('check');

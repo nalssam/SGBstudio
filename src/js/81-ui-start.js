@@ -291,8 +291,8 @@
     return h('section', { class: 'card' },
       h('div', { class: 'card-head' }, S.tile('wand', 'purple', 38), h('div', { class: 'grow' }, h('h2', null, 'AI 연결'), h('p', null, on ? S.ai.label() : '연결하지 않아도 기준 문장을 이어 초안을 만들 수 있습니다.')),
         on ? U.tag('연결됨', 'good') : null),
-      h('p', { class: 'small muted', style: { 'margin-bottom': '14px' } }, 'AI는 만들어진 초안을 학생마다 다른 문장으로 다듬는 데만 씁니다. 학년·학기와 초안 글만 전송되고, 연결 정보는 이 브라우저에 둡니다.'),
-      U.btn(on ? '연결 바꾸기' : 'AI 연결하기', { kind: on ? '' : 'primary', icon: 'link', onClick: () => U.aiModal() }));
+      h('p', { class: 'small muted', style: { 'margin-bottom': '14px' } }, 'AI는 만들어진 초안을 학생마다 다른 문장으로 다듬는 데만 씁니다. Gemini·Claude·ChatGPT는 내 계정으로 쓰거나 API 키로, OpenCode는 무료 모델로 연결할 수 있습니다. 학년·학기와 초안 글만 전송되고, 연결 정보는 이 브라우저에 둡니다.'),
+      U.btn(on ? '연결 바꾸기' : 'AI 연결하기', { kind: on ? '' : 'primary', icon: 'link', onClick: () => S.app.go('ai') }));
   }
 
   function progressCard() {
@@ -300,6 +300,8 @@
     const m = store.state.meta;
     const ids = S.rules.views(m.school, m.role);
     let nextId = m.role === 'homeroom' ? (p.drafts ? 'behavior' : 'activity') : !store.state.subjects.length ? 'assess' : p.graded < p.gradeCells ? 'grade' : p.subj === 0 ? 'subject' : 'check';
+    // 평가를 시작하기 전에 AI 연결을 한 번 거친다(건너뛰어도 되고, 한 번 보면 다시 묻지 않는다)
+    if ((nextId === 'grade' || nextId === 'activity') && !m.aiAsked && !S.ai.connected() && !p.drafts && ids.includes('ai')) nextId = 'ai';
     if (!ids.includes(nextId)) nextId = ids[1] || 'export';
     const next = U.views().find((v) => v.id === nextId);
     const L = S.rules.level(m.school);

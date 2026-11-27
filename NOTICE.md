@@ -21,6 +21,17 @@
 | Adobe CMap 자료 (`vendor/cmaps.js`) | pdf.js 3.11.174에 포함된 것 | BSD 3-Clause (`vendor/cmaps-LICENSE.txt`) | 옛 방식 한글 PDF의 글자 풀기. 한국어 글자표 24개를 `tools/pack-cmaps.mjs`로 한 파일에 묶었다 |
 | [fflate](https://github.com/101arrowz/fflate) (© 2023 Arjun Barrett) | 0.8.2 | MIT (`vendor/fflate-LICENSE.txt`) | HWPX(압축 파일) 풀기 |
 
+한 파일 판(Claude 아티팩트·Gemini 캔버스)에서는 `vendor/` 폴더가 없으므로 pdf.js 3.11.174를 공개 CDN(cdnjs.cloudflare.com)에서 받는다. 저장소에 넣은 파일과 바이트까지 같은 사본이며, 무결성(SRI) 값(`sha512`)을 확인한 뒤에만 실행한다.
+
+## 저장소에 넣지 않았지만 함께 쓰는 프로그램
+
+사용자가 직접 설치해서 쓰는 외부 프로그램이다. 이 저장소에는 들어 있지 않다.
+
+| 이름 | 라이선스 | 쓰는 곳 |
+| --- | --- | --- |
+| [AutoHotkey](https://www.autohotkey.com/) v2 | GPL-2.0 | 내보내기 화면이 만든 `.ahk` 스크립트(나이스에 초안 붙여넣기)를 실행한다. 이 도구는 스크립트 글만 만들고 AutoHotkey를 내려받거나 실행하지 않는다 |
+| [OpenCode](https://opencode.ai/) | 해당 프로젝트의 조건을 따른다 | 내 컴퓨터에서 `opencode serve`로 켜 두면, 이 페이지가 `127.0.0.1`로 글만 보내 무료 모델을 쓴다 |
+
 ## 글꼴
 
 Noto Sans KR(SIL Open Font License 1.1)을 Google Fonts에서 불러온다. 글꼴 파일은 저장소에 넣지 않았다. 불러오지 못하면 기기에 있는 글꼴로 보인다.

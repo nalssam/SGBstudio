@@ -15,7 +15,8 @@
     return {
       v: 1,
       // level: 입장 화면에서 학교급을 골랐는가 · role: 중·고 담당 역할 · freeSem: 중1 자유학기 · ws: 작업 공간 번호 · tag: 반 이름 옆 꼬리표(예: 국어)
-      meta: { school: 'elem', grade: 3, klass: '1', semester: 1, count: 25, demo: false, started: false, level: false, role: 'both', freeSem: false, ws: S.uid('w'), tag: '' },
+      // aiAsked: AI 연결 단계를 한 번 보았는가(건너뛰어도 다시 묻지 않는다)
+      meta: { school: 'elem', grade: 3, klass: '1', semester: 1, count: 25, demo: false, started: false, level: false, role: 'both', freeSem: false, ws: S.uid('w'), tag: '', aiAsked: false },
       scale: { preset: p.id, labels: p.labels.slice(), tones: p.tones.slice() },
       subjects: [],
       grades: {},
@@ -27,6 +28,10 @@
       // fill: 평가하지 않은 항목을 어떤 단계로 쓸지('auto' 기본 단계 · 'none' 쓰지 않음 · 단계 번호)
       opts: { length: 'all', prefix: 'colon', semTag: false, batch: 4, fill: 'auto' },
       ui: { subject: null, student: 1, gradeMode: 'item', actArea: 'auto', subjView: 'student' },
+      // 나이스 자동 입력(키보드 매크로) 설정. 화면을 읽지 않고 키만 보내므로 학생 이름은 다루지 않는다.
+      // skip: 나이스에 줄은 있으나 입력하지 않는 번호(전출 등) · gone: 나이스 목록에 줄이 없는 번호
+      // next: 다음 학생 칸으로 가는 키 · edit: 칸에 들어가기 위해 먼저 누르는 키 · save: 끝난 뒤(ask 직접 · click 저장 버튼 위치 클릭 · keys 저장 키)
+      neis: { skip: [], gone: [], next: 'tab', nextCount: 1, nextKeys: '', edit: '', delay: 400, replace: false, skipFlag: true, skipOver: true, save: 'ask', saveKeys: '', confirmSave: true, col: '', from: 1 },
     };
   }
 
@@ -40,6 +45,8 @@
     st.scale = Object.assign(blank().scale, raw && raw.scale);
     st.opts = Object.assign(blank().opts, raw && raw.opts);
     st.ui = Object.assign(blank().ui, raw && raw.ui);
+    st.neis = Object.assign(blank().neis, raw && raw.neis);
+    for (const k of ['skip', 'gone']) st.neis[k] = Array.isArray(st.neis[k]) ? st.neis[k].map((n) => parseInt(n, 10)).filter((n) => n > 0) : [];
     st.drafts = Object.assign({ subj: {}, act: {}, beh: {} }, raw && raw.drafts);
     st.drafts.act = st.drafts.act || {};
     st.custom = Object.assign({ act: {} }, raw && raw.custom);
@@ -112,6 +119,8 @@
     const st = blank();
     st.meta = Object.assign(st.meta, { school: old.meta.school, grade: old.meta.grade, semester: old.meta.semester, role: old.meta.role, freeSem: old.meta.freeSem, level: true, started: true, klass: String(klass || ''), tag: tag == null ? old.meta.tag : tag, count: old.meta.count });
     st.opts = JSON.parse(JSON.stringify(old.opts));
+    st.meta.aiAsked = old.meta.aiAsked;
+    st.neis = Object.assign(JSON.parse(JSON.stringify(old.neis)), { skip: [], gone: [] }); // 이동 방식은 이어 쓰고, 전출 번호는 반마다 다르다
     if (plan) {
       st.scale = JSON.parse(JSON.stringify(old.scale));
       st.subjects = JSON.parse(JSON.stringify(old.subjects));
@@ -134,7 +143,7 @@
     const keep = store.state.meta;
     store.state = blank();
     // 학교급 선택과 작업 공간 번호는 남긴다(다시 입장 화면으로 보내지 않음)
-    Object.assign(store.state.meta, { school: keep.school, grade: keep.grade, level: keep.level && !keep.demo, role: keep.role, freeSem: keep.freeSem, ws: keep.ws, tag: keep.tag });
+    Object.assign(store.state.meta, { school: keep.school, grade: keep.grade, level: keep.level && !keep.demo, role: keep.role, freeSem: keep.freeSem, ws: keep.ws, tag: keep.tag, aiAsked: keep.aiAsked });
     write();
   };
   // 입장 화면에서 학교급·학년을 골랐을 때
