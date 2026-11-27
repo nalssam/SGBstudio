@@ -30,6 +30,8 @@
   const CODE = /\[\s*(\d{1,2}\s*[가-힣A-Za-zⅠⅡ]{1,6}\s*\d{0,2}\s*[-–—‐‑−－]\s*\d{2}(?:\s*[-–—‐‑−－]\s*\d{2})?)\s*\]/g;
   const CODE1 = new RegExp(CODE.source);
   const hasCode = (s) => CODE1.test(String(s || ''));
+  const CODE_AT_START = new RegExp('^\\s*' + CODE.source);
+  const startsWithCode = (s) => CODE_AT_START.test(String(s || ''));
   const PREFIX = {
     국: '국어', 수: '수학', 사: '사회', 과: '과학', 도: '도덕', 체: '체육', 음: '음악', 미: '미술', 영: '영어', 실: '실과',
     바: '바른 생활', 슬: '슬기로운 생활', 즐: '즐거운 생활', 기가: '기술·가정', 정: '정보', 역: '역사', 한: '한문', 보: '보건', 환: '환경', 진로: '진로와 직업',
@@ -319,7 +321,40 @@
       const open = (r) => {
         const pg = pageAt(r);
         // 과목은 표에 적힌 이름을 먼저 쓴다(합친 칸이면 앞 줄에서 이어 온 이름). 학교가 '통합'이라 적었으면 성취기준 코드가 가리키는 '슬기로운 생활'보다 그 이름을 따른다.
-        run.cur = { subject: run.rowSubject, ctx: ctxSubject, unit: cell(r, 'unit'), area: cell(r, 'area'), std: cell(r, 'std'), element: cell(r, 'element'), method: cell(r, 'method'), period: cell(r, 'period'), levels: {}, key: '', page: pg, pageEnd: pg };
+        run.cur = { subject: run.rowSubject, ctx: ctxSubject, unit: cell(r, 'unit'), area: cell(r, 'area'), std: cell(r, 'std'), element: cell(r, 'element'), method: cell(r, 'method'), period: cell(r, 'period'), levels: {}, tails: {}, key: '', page: pg, pageEnd: pg };
+      };
+      // 쪽이 바뀌며 한 줄(행)이 둘로 나뉘면 아랫 조각은 단원·영역·평가방법·시기 칸이 비고 앞 항목의 칸 글만 이어진다
+      const identity = ['unit', 'area', 'method', 'period'].filter((k) => a.col[k] != null);
+      const fragmentRow = (r) => {
+        if (!run.cur || !identity.length || pageAt(r) == null || pageAt(r) === run.cur.pageEnd) return false;
+        if (identity.some((k) => flat(cell(r, k)))) return false;
+        if (a.col.subject != null && subjectLike(g[r][a.col.subject], known)) return false;
+        if (startsWithCode(cell(r, 'std'))) return false; // 새 성취기준으로 시작하면 새 항목
+        if (flat(cell(r, 'element')) && a.levelCols.every((lc) => flat(g[r][lc.c]))) return false; // 평가 요소와 단계 기준이 다 찬 줄은 새 항목
+        return true;
+      };
+      // 앞 글에 조각을 잇는다. 낱말 중간에서 끊겼는지는 앞 글 끝의 공백 표시로 안다(한글이 만든 PDF). 모르면 낱말 사전으로 추정한다.
+      const glue = (before, endsWord, more) => {
+        const m = one(more);
+        const p = one(before);
+        if (!m) return p;
+        if (!p) return m;
+        const trail = endsWord ? true : (b.trust ? false : undefined);
+        const sp = P.text ? P.text.needSpace(p, m, true, new Set(), trail, !!b.trust) : true;
+        return p + (sp ? ' ' : '') + m;
+      };
+      const joinFragment = (r) => {
+        const cur = run.cur;
+        for (const k of ['std', 'element']) {
+          const more = cell(r, k);
+          if (flat(more)) cur[k] = glue(cur[k], /\s$/.test(cur[k]), more);
+        }
+        for (const lc of a.levelCols) {
+          const more = g[r][lc.c];
+          if (!flat(more)) continue;
+          cur.levels[lc.label] = glue(cur.levels[lc.label], cur.tails[lc.label], more);
+          cur.tails[lc.label] = /\s$/.test(more);
+        }
       };
       for (let r = from; r < b.rows; r += 1) {
         const row = g[r];
@@ -339,11 +374,12 @@
         const key = keyAt(r);
         if (a.levelCols.length) {
           // 가로형: 한 줄이 한 항목
+          if (fragmentRow(r)) { joinFragment(r); run.cur.pageEnd = pageAt(r); continue; }
           if (!run.cur || (key !== '||' && key !== run.cur.key)) { finish(); open(r); run.cur.key = key; }
           run.cur.pageEnd = pageAt(r);
           for (const lc of a.levelCols) {
             const text = one(row[lc.c]);
-            if (text && !run.cur.levels[lc.label]) run.cur.levels[lc.label] = text;
+            if (text && !run.cur.levels[lc.label]) { run.cur.levels[lc.label] = text; run.cur.tails[lc.label] = /\s$/.test(row[lc.c]); }
           }
           continue;
         }

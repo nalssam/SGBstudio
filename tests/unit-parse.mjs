@@ -80,5 +80,33 @@ for (const [a, want, label] of mends) eq(T.mend(a, V), want, `mend: ${label}`);
 eq(T.segment('방법을선택하여설명한다', V), ['방법을', '선택하여', '설명한다'], 'segment: 모두 아는 낱말');
 eq(T.segment('가나다라마바사', V), null, 'segment: 모르는 글은 나누지 않는다');
 
+// 5) 한글이 만든 PDF: 줄 끝에 공백 글자가 남아 있으면 낱말 경계, 없이 다 찬 줄은 낱말 중간에서 끊긴 곳이다
+//    needSpace(앞 줄, 다음 줄, 줄이 다 찼는지, 낱말 모음, 줄 끝 공백 글자 유무, 공백을 남기는 문서인가)
+const trusted = [
+  ['계산 원리를 이', '해하고 그 계산을', true, true, true, true, '줄 끝에 공백 글자가 있으면 낱말 경계'],
+  ['일의 자리나 십의 자리', '에서 올림이 있는', true, false, false, true, '공백 없이 다 찬 줄은 낱말 중간(사전에 없어도)'],
+  ['협력적 문제해', '결력 평가', true, false, false, true, '낱말 중간에서 끊긴 줄'],
+  ['서술형 평가,', '협력적 문제해결력', true, true, false, true, '쉼표 뒤에서 줄이 바뀌면 공백 글자가 남지 않아도 낱말 경계'],
+  ['활동 보고서', '협력적', false, true, false, true, '덜 찬 줄은 낱말 경계'],
+  ['일의 자리나 십의 자리', '에서 올림이 있는', true, false, undefined, false, '공백을 남기지 않는 문서는 낱말 사전으로 추정(기존 방식)'],
+];
+for (const [a, b, full, want, trail, trust, label] of trusted) eq(T.needSpace(a, b, full, V, trail, trust), want, `needSpace(공백 글자): ${label}`);
+
+// 6) 연산 목록의 글자 흐름에서 줄 끝 공백과 글 그대로의 띄어쓰기를 읽는다(pdf.js 글 조각은 줄 끝 공백을 버린다)
+{
+  const OPS = { showText: 44, showSpacedText: 45, nextLineShowText: 46, nextLineSetSpacingShowText: 47 };
+  const g = (str) => [...str].map((ch) => ({ unicode: ch, isSpace: false }));
+  const list = {
+    fnArray: [OPS.showText, OPS.showSpacedText, OPS.showText, OPS.showText],
+    argsArray: [[g('협력적 ')], [[...g('누가'), -14.9, ...g(' 무엇'), ...g(' ')]], [g('평가')], [g('끝')]],
+  };
+  const items = [{ str: '협력적' }, { str: ' ' }, { str: '누가 무엇' }, { str: '평가' }, { str: '끝' }];
+  const fl = T.glyphFlow(list, OPS, items);
+  eq(fl && fl.tr, [1, 0, 1, 0, 0], 'glyphFlow: 줄 끝 공백 글자 수');
+  eq(fl && fl.exact, ['협력적', null, '누가 무엇', '평가', '끝'], 'glyphFlow: 글 조각마다 공백 글자까지 넣은 글');
+  eq(T.glyphFlow({ fnArray: [OPS.showText], argsArray: [[g('가나')]] }, OPS, [{ str: '가나다' }]), null, 'glyphFlow: 글자 수가 어긋나면 쓰지 않는다');
+  eq(T.glyphFlow({ fnArray: [], argsArray: [] }, OPS, [{ str: '가' }]), null, 'glyphFlow: 글자 흐름이 없으면 쓰지 않는다');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

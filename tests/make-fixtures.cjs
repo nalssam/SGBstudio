@@ -237,6 +237,7 @@ function legacyPdf() {
   fs.writeFileSync(path.join(dir, 'plan-horizontal.hwpx'), horizontal);
   fs.writeFileSync(path.join(dir, 'plan-inline.hwpx'), inline);
   fs.writeFileSync(path.join(dir, 'legacy-cmap.pdf'), legacyPdf());
+  fs.writeFileSync(path.join(dir, 'plan-hangul-split.pdf'), require('./hangul-plan.cjs').makeHangulSplitPdf()); // 5) 한글이 만든 PDF처럼 공백 글자가 남고 칸이 쪽을 넘어 나뉘는 가짜 계획서
   try {
     await makePdf(path.join(dir, 'plan-table.pdf'));
     await makeMultiPdfs(dir);

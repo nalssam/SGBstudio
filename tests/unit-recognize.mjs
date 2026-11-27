@@ -175,5 +175,76 @@ const H = { head: true };
   eq(parts.join('\n'), long, '그래도 이으면 원래 글이다');
 }
 
+// 10) 단계 이름이 가로로 놓인 표에서 쪽이 바뀌며 한 줄(행)이 둘로 나뉘는 경우 — 아랫 조각은 앞 항목에 이어 붙인다
+{
+  const HEADER = ['과목', '단원', '성취기준', '평가요소', '매우잘함', '잘함', '보통', '노력요함', '평가방법', '시기'];
+  // 줄: [과목, 단원, 성취기준, 평가요소, 단계 4개..., 평가방법, 시기]
+  const row = (subject, unit, std, el, lv, method, period) => [subject, unit, std, el, ...lv, method, period];
+  const L4 = (t) => [`${t} 매우 잘함 기준이다.`, `${t} 잘함 기준이다.`, `${t} 보통 기준이다.`, `${t} 노력 요함 기준이다.`];
+  const hTable = (list, trust) => {
+    const cells = [];
+    list.forEach(({ row: cols }, r) => cols.forEach((text, c) => cells.push({ r, c, rs: 1, cs: 1, text })));
+    return P.buildGrid({ type: 'table', cells, rows: list.length, cols: 10, page: 1, rowPage: list.map((x) => x.page), trust, top: 0.1, bottom: 0.9 });
+  };
+  const items = (r) => allItems(r);
+  const blank = ['', '', '', '', '', '', '', '', '', ''];
+  const frag = (over) => { const a = blank.slice(); for (const [k, v] of Object.entries(over)) a[+k] = v; return a; };
+
+  // a) 단계 칸이 쪽 끝에서 나뉜다: 줄 끝이 낱말 경계(끝 공백)면 띄우고, 낱말 중간이면 붙인다
+  const base = [
+    { page: 1, row: HEADER },
+    { page: 1, row: row('국어', '1. 가', '[4국01-01] 가를 안다.', '가 알기', L4('가'), '서술형 평가', '4월') },
+    { page: 1, row: row('사회', '2. 나', '[4사01-02] 나를 안다.', '나 알기', ['방법을 제시할 ', '잘함 기준이다.', '보통 기준이다.', '노력 요함 기준이다.'], '관찰 평가', '5월') },
+    { page: 2, row: frag({ 4: '수 있다.' }) },
+    { page: 2, row: row('수학', '3. 다', '[4수01-01] 다를 안다.', '다 알기', L4('다'), '실기 평가', '6월') },
+  ];
+  let r = rec([hTable(base, true)]);
+  eq(r.count, 4 - 1, '나뉜 조각은 항목이 되지 않는다(국어·사회·수학)');
+  eq(items(r).map((it) => it.unit), ['1. 가', '2. 나', '3. 다'], '조각을 뺀 항목들');
+  eq(items(r)[1].levels['매우 잘함'], '방법을 제시할 수 있다.', '낱말 경계에서 나뉜 단계 칸은 띄워 잇는다');
+  eq(items(r)[1].pageEnd, 2, '이어 붙인 항목은 둘째 쪽까지 읽은 것으로 센다');
+  eq(items(r).every((it) => Object.keys(it.levels).length === 4), true, '항목마다 단계 4개');
+
+  // b) 평가 요소·성취기준 칸이 낱말 중간에서 나뉜다(끝 공백 없음)
+  const cut = [
+    { page: 1, row: HEADER },
+    { page: 1, row: row('미술', '6. 라', '[4미02-01] 관찰과 상상을 바탕으로 재료와 용구를 선택하여 활용', '대상 관찰하기 ● 창의적이고 생동', L4('라'), '실기 평가', '6월') },
+    { page: 2, row: frag({ 2: '할 수 있다. [4미01-02] 미술 활동에 참여한다.', 3: '감 있게 나타내는 모습을 확인한다.' }) },
+    { page: 2, row: row('영어', '3. 마', '[4영01-01] 마를 안다.', '마 알기', L4('마'), '구술 평가', '5월') },
+  ];
+  r = rec([hTable(cut, true)]);
+  eq(r.count, 2, '성취기준·평가 요소 조각도 항목이 되지 않는다');
+  eq(items(r)[0].element, '대상 관찰하기 ● 창의적이고 생동감 있게 나타내는 모습을 확인한다.', '낱말 중간에서 나뉜 평가 요소는 붙여 잇는다');
+  eq(items(r)[0].stds.map((x) => x.code), ['4미02-01', '4미01-02'], '조각에 든 성취기준 코드도 읽는다');
+  eq(items(r)[0].stdRaw.includes('활용할 수 있다.'), true, '성취기준 글도 낱말 중간에서 이어진다');
+
+  // c) 조각이 아닌 경우: 단원·평가방법·시기가 적혀 있거나, 성취기준 코드로 시작하거나, 평가 요소와 단계가 다 찬 줄은 새 항목
+  const notFrag = [
+    { page: 1, row: HEADER },
+    { page: 1, row: row('국어', '1. 가', '[4국01-01] 가를 안다.', '가 알기', L4('가'), '서술형 평가', '4월') },
+    { page: 2, row: row('', '2. 나', '[4국01-02] 나를 안다.', '나 알기', L4('나'), '관찰 평가', '5월') },
+    { page: 3, row: row('', '', '[4국01-03] 다를 안다.', '다 알기', L4('다'), '', '') },
+    { page: 4, row: row('', '', '', '라 알기', L4('라'), '', '') },
+  ];
+  r = rec([hTable(notFrag, true)]);
+  eq(r.count, 4, '새 항목으로 시작하는 줄은 앞 항목에 붙이지 않는다');
+
+  // d) 쪽이 바뀌지 않았으면 단원 칸이 비어도(합친 칸) 지금처럼 같은 항목의 줄로 읽는다
+  const same = [
+    { page: 1, row: HEADER },
+    { page: 1, row: row('국어', '1. 가', '[4국01-01] 가를 안다.', '가 알기', L4('가'), '서술형 평가', '4월') },
+    { page: 1, row: frag({ 4: '덧붙임' }) },
+  ];
+  r = rec([hTable(same, true)]);
+  eq(r.count, 1, '같은 쪽의 빈 줄은 새 항목이 아니다');
+  eq(items(r)[0].levels['매우 잘함'], '가 매우 잘함 기준이다.', '같은 쪽의 덧붙은 글은 이미 읽은 단계 글을 바꾸지 않는다');
+
+  // e) 한글 PDF가 아닌 문서(끝 공백 정보가 없다)도 조각을 앞 항목에 잇는다
+  const t2 = base.map((x, i) => (i === 2 ? { page: 1, row: row('사회', '2. 나', '[4사01-02] 나를 안다.', '나 알기', ['방법을 제시할', '잘함 기준이다.', '보통 기준이다.', '노력 요함 기준이다.'], '관찰 평가', '5월') } : x));
+  r = rec([hTable(t2, false)]);
+  eq(r.count, 3, '끝 공백 정보가 없어도 조각은 항목이 되지 않는다');
+  eq(items(r)[1].levels['매우 잘함'], '방법을 제시할 수 있다.', '정보가 없으면 낱말 사전과 끝말로 추정해 띄운다');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -190,6 +190,38 @@ function mockAnswer(prompt) {
     await page.context().close();
   }
 
+  // ── 1-1b. 한글이 만든 PDF: 띄어쓰기가 공백 글자로 남고, 표의 칸이 쪽을 넘어 나뉜다 ──
+  //  (줄 끝 공백 글자·낱말 중간 줄바꿈·쉼표 뒤 줄바꿈·쪽 끝에서 갈라진 칸을 원문 그대로 읽어야 한다)
+  {
+    const { EXPECT, LABELS } = require('./hangul-plan.cjs');
+    const page = await newPage();
+    await gotoApp(page, base);
+    await page.waitForSelector('#drop');
+    const arr = Array.from(fs.readFileSync(path.join(root, 'tests/fixtures/plan-hangul-split.pdf')));
+    const got = await page.evaluate(async (bytes) => {
+      const f = new File([new Uint8Array(bytes)], 'plan-hangul-split.pdf');
+      const r = await SGB.readPlans([f]);
+      const d = r.docs[0] || {};
+      return { count: r.count, pageCount: d.pageCount, items: r.subjects.flatMap((s) => s.items.map((it) => Object.assign({ subject: s.name }, it))), cov: d.cov && { total: d.cov.total, read: d.cov.read, missed: d.cov.missed, blank: d.cov.blank } };
+    }, arr);
+    check('한글식 PDF: 항목 수가 맞다(갈라진 칸이 항목으로 늘지 않는다)', got.count === EXPECT.length && got.items.length === EXPECT.length, `${got.count}개`);
+    const wrong = [];
+    EXPECT.forEach((want, i) => {
+      const it = got.items[i] || {};
+      for (const k of ['subject', 'unit', 'stdRaw', 'element', 'method', 'period']) if (it[k] !== want[k]) wrong.push(`${want.subject}.${k}: ${JSON.stringify(it[k])} ≠ ${JSON.stringify(want[k])}`);
+      for (const l of LABELS) if ((it.levels || {})[l] !== want.levels[l]) wrong.push(`${want.subject}.${l}: ${JSON.stringify((it.levels || {})[l])} ≠ ${JSON.stringify(want.levels[l])}`);
+    });
+    check('한글식 PDF: 모든 칸이 원문과 글자 하나 다르지 않게 읽힌다(띄어쓰기 포함)', wrong.length === 0, wrong.slice(0, 3).join(' | '));
+    const by = (name) => got.items.find((it) => it.subject === name) || {};
+    check('한글식 PDF: 쉼표 뒤에서 줄이 바뀐 평가방법에 공백이 남는다', by('국어').method === '서술형 평가, 협력적 문제해결력 평가', by('국어').method);
+    check('한글식 PDF: 쪽 끝에서 낱말 경계로 갈라진 단계 기준을 띄워 잇는다', /제시할 수 있다\.$/.test(by('사회').levels && by('사회').levels['매우 잘함']), JSON.stringify(by('사회').levels));
+    check('한글식 PDF: 쪽 끝에서 낱말 중간으로 갈라진 평가 요소·성취기준을 붙여 잇는다', /생동감 있게/.test(by('미술').element || '') && /활용할 수 있다\./.test(by('미술').stdRaw || ''), by('미술').element);
+    check('한글식 PDF: 갈라진 칸에 든 성취기준 코드도 읽는다', (by('미술').stds || []).map((x) => x.code).join() === '4미02-01,4미01-02', JSON.stringify(by('미술').stds));
+    check('한글식 PDF: 석 장을 모두 읽고 놓친 쪽이 없다', got.pageCount === 3 && !!got.cov && got.cov.read.join() === '1,2,3' && got.cov.missed.length === 0, JSON.stringify([got.pageCount, got.cov]));
+    check('한글식 PDF 읽기 콘솔 오류 없음', page.errors.length === 0, page.errors.join(' | '));
+    await page.context().close();
+  }
+
   // ── 1-2. 파일을 직접 연 경우(file://)의 PDF 읽기 ─────────────────────
   {
     const page = await newPage();

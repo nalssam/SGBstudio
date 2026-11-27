@@ -608,6 +608,48 @@
     return { fake: gap < it.h * 0.17, sure: true, gap };
   }
 
+  // pdf.js는 줄 끝의 공백을 글 조각에서 떼어 버리고, 조각 사이가 벌어져 있으면 없던 공백을 끼워 넣기도 한다.
+  // 그런데 한글이 만든 PDF에는 띄어쓰기가 공백 글자로 그대로 남아 있다: 낱말 경계에서 줄이 바뀌면 줄 끝에 공백 글자가 있고
+  // ('협력적␣ / 문제해결력␣ / 평가'), 낱말 중간에서 끊긴 줄('올 / 림')과 균등 분할로 벌어진 글자 사이에는 없다.
+  // 연산 목록의 글자 흐름에서 조각마다 공백 글자까지 그대로 읽어, 조각 뒤의 공백 수(tr)와 공백이 정확한 글(exact)을 돌려준다.
+  // 조각과 글자 수가 맞지 않으면 null(그 쪽은 이 단서를 쓰지 않고 간격으로 추정한다).
+  function glyphFlow(list, OPS, items) {
+    const flow = [];
+    const take = (glyphs) => {
+      for (const g of glyphs || []) {
+        if (!g || typeof g !== 'object') continue;
+        const u = typeof g.unicode === 'string' ? g.unicode : '';
+        if (g.isSpace || (u && !u.trim())) flow.push({ sp: true, n: 0, u: ' ' });
+        else flow.push({ sp: false, n: Math.max(1, u.length), u });
+      }
+    };
+    for (let i = 0; i < list.fnArray.length; i += 1) {
+      const fn = list.fnArray[i];
+      const a = list.argsArray[i];
+      if (fn === OPS.showText || fn === OPS.showSpacedText || fn === OPS.nextLineShowText) take(a && a[0]);
+      else if (fn === OPS.nextLineSetSpacingShowText) take(a && a[2]);
+    }
+    if (!flow.length) return null;
+    const tr = new Array(items.length).fill(0);
+    const exact = new Array(items.length).fill(null);
+    let k = 0;
+    for (let i = 0; i < items.length; i += 1) {
+      const need = items[i].str.replace(/\s/g, '').length;
+      if (!need) continue;
+      while (k < flow.length && flow[k].sp) k += 1; // 앞의 공백은 지난 조각의 몫이다
+      const from = k;
+      let got = 0;
+      while (k < flow.length && got < need) { if (!flow[k].sp) got += flow[k].n; k += 1; }
+      if (got !== need) return null;
+      const text = flow.slice(from, k).map((g) => g.u).join('');
+      if (text.replace(/\s/g, '') === items[i].str.replace(/\s/g, '')) exact[i] = text.replace(/\s+/g, ' ');
+      let sp = 0;
+      while (k < flow.length && flow[k].sp) { sp += 1; k += 1; }
+      tr[i] = sp;
+    }
+    return { tr, exact };
+  }
+
   // 한 칸(또는 한 쪽) 안의 글 조각을 줄 단위로 묶어 글로 만든다
   function itemsToLines(items, widths) {
     const gws = widths || NO_WIDTHS;
@@ -621,26 +663,33 @@
     for (const ln of lines) {
       ln.items.sort((a, b) => a.x - b.x);
       ln.solid = ln.items.filter((it) => it.str.trim());
-      for (const it of ln.solid) it.sp = innerSpacing(it, gws);
+      for (const it of ln.solid) it.sp = it.ex ? null : innerSpacing(it, gws);
     }
     const cellFake = lines.some((ln) => ln.solid.some((it) => it.sp && it.sp.fake && it.sp.sure));
     return lines.map((ln) => {
       const solid = ln.solid;
       for (const it of solid) if (it.sp && !it.sp.sure) it.sp.fake = cellFake;
+      // exact: 공백까지 글자 흐름에서 그대로 읽은 줄. 조각 사이는 공백 글자가 있을 때(와 탭처럼 아주 크게 벌어졌을 때)만 띄운다.
+      const exact = solid.length > 0 && solid.every((it) => it.ex);
       let text = '';
-      if (solid.some((it) => it.sp && it.sp.fake)) text = spreadLine(solid);
-      else if (isSpread(solid)) text = spreadText(solid);
+      if (!exact && solid.some((it) => it.sp && it.sp.fake)) text = spreadLine(solid);
+      else if (!exact && isSpread(solid)) text = spreadText(solid);
       else {
         let end = null;
-        for (const it of ln.items) {
-          if (end != null && it.x - end > it.h * 0.25 && !/\s$/.test(text) && !/^\s/.test(it.str)) text += ' ';
+        let prev = null;
+        for (const it of (exact ? solid : ln.items)) { // 공백 글자는 tr로 알므로 exact 줄에서는 공백만 든 조각(pdf.js가 간격을 보고 끼워 넣은 것)을 버린다
+          const gap = end != null ? it.x - end : 0;
+          const wide = exact ? gap > it.h * 0.9 : gap > it.h * 0.25;
+          if (end != null && (wide || (prev && prev.tr > 0)) && !/\s$/.test(text) && !/^\s/.test(it.str)) text += ' ';
           text += it.str;
           end = it.x + it.w;
+          prev = it;
         }
       }
       const first = solid[0] || ln.items[0];
       const lastIt = solid[solid.length - 1] || ln.items[ln.items.length - 1];
-      return { y: ln.y, x: first.x, x2: lastIt.x + lastIt.w, text: text.replace(/\s+/g, ' ').trim(), h: first.h || 10 };
+      // trail: 줄 끝에 공백 글자가 있었는가(PDF에 그 단서가 없으면 undefined)
+      return { y: ln.y, x: first.x, x2: lastIt.x + lastIt.w, text: text.replace(/\s+/g, ' ').trim(), h: first.h || 10, trail: lastIt.tr == null ? undefined : lastIt.tr > 0, exact };
     });
   }
   // 글자가 벌어진 줄: 벌어져 생긴 공백은 버리고, 조각 사이는 실제 간격이 띄어쓰기만큼일 때만 띄운다
@@ -782,7 +831,11 @@
     return out;
   }
   // 줄바꿈 자리에 띄어쓰기가 필요한지: PDF에는 낱말 중간에서 끊겼는지가 남아 있지 않아 추정한다
-  function needSpace(prevText, nextText, full, vocab) {
+  // trail: 앞 줄 끝에 공백 글자가 있었는가(true·false, 모르면 undefined), trust: 이 문서가 낱말 경계의 줄 끝 공백을 글자로 남기는가
+  function needSpace(prevText, nextText, full, vocab, trail, trust) {
+    if (trail === true) return true; // 줄 끝에 공백 글자가 있었다: 낱말 경계에서 줄이 바뀐 것
+    // 공백을 남기는 문서에서 공백 없이 다 찬 줄은 낱말 중간에서 끊긴 것('올 / 림'). 쉼표 뒤는 늘 낱말 경계라 아래 규칙으로 넘긴다
+    if (trail === false && trust && full && !/[,，、]\s*$/.test(prevText)) return false;
     const a = prevText.split(' ').pop();
     const b = nextText.split(' ')[0];
     const a2 = stripTok(a);
@@ -896,8 +949,9 @@
     }).join('\n');
   }
   // box: 칸의 왼쪽·오른쪽 선과, 그 단에서 글이 선에 가장 가까이 간 거리(칸 안 여백)
-  function lineFull(ln, box) {
-    if (!box || box.right == null) return false;
+  // 줄 끝에서 칸 오른쪽 안 여백까지 남은 폭(글 높이의 몇 배인지)
+  function lineRoom(ln, box) {
+    if (!box || box.right == null || !(ln.h > 0)) return null;
     const cap = (v) => (v == null ? ln.h * 0.45 : Math.min(Math.max(v, 0), 7));
     const padR = cap(box.padR);
     let free = box.right - padR - ln.x2;
@@ -908,11 +962,16 @@
       // 가운데 정렬된 줄은 남는 폭이 양쪽으로 나뉜다
       if (gapL > padL + 2 && gapR > padR + 2 && Math.abs(gapL - gapR) < 2.5) free += gapL - padL;
     }
-    return free < ln.h * 1.15; // 한 글자도 더 들어갈 자리가 없으면 다 찬 줄
+    return free / ln.h;
   }
-  function joinWrapped(lines, box, vocab) {
+  function lineFull(ln, box) {
+    const room = lineRoom(ln, box);
+    return room != null && room < 1.15; // 한 글자도 더 들어갈 자리가 없으면 다 찬 줄
+  }
+  function joinWrapped(lines, box, vocab, trust) {
     let out = '';
-    const texts = lines.map((ln) => tidyLine(ln.text, vocab));
+    const allExact = lines.length > 0 && lines.every((ln) => ln.exact);
+    const texts = lines.map((ln) => (ln.exact ? ln.text : tidyLine(ln.text, vocab)));
     lines.forEach((ln, i) => {
       const t = texts[i];
       if (i === 0) { out = t; return; }
@@ -921,11 +980,11 @@
       const bullet = /^\s*[▪•·○◦●■□▶▷\-*–]|^\s*[\[(]?\d+[.)\]]|^\s*\[/.test(t);
       const endsSentence = /[.!?:\]]\s*$/.test(prevText);
       if (bullet || endsSentence) out += '\n' + t;
-      else out += (needSpace(prevText, t, lineFull(prev, box), vocab) ? ' ' : '') + t;
+      else out += (needSpace(prevText, t, lineFull(prev, box), vocab, prev.trail, trust) ? ' ' : '') + t;
     });
-    return mend(unspread(out, vocab), vocab);
+    return allExact ? out : mend(unspread(out, vocab), vocab);
   }
-  P.text = { needSpace, mend, unspread, segment, known, settle }; // 시험용
+  P.text = { needSpace, mend, unspread, segment, known, settle, glyphFlow }; // 시험용
   function addVocab(vocab, text) {
     const toks = unmark(String(text || '')).split(/\s+/);
     for (let i = 1; i < toks.length - 1; i += 1) {
@@ -948,6 +1007,8 @@
     }).promise;
     const vocab = new Set((opts && opts.vocab) || []);
     const pages = [];
+    let flowEnds = 0;
+    let flowSpaced = 0;
     for (let p = 1; p <= doc.numPages; p += 1) {
       const page = await doc.getPage(p);
       const view = page.view || [0, 0, 595, 842];
@@ -959,7 +1020,17 @@
         const h = it.height || Math.hypot(t[2], t[3]) || 10;
         items.push({ str: it.str, x: t[4], y: t[5], w: it.width || 0, h });
       }
-      const widths = glyphWidths(items);
+      const fl = glyphFlow(ops, lib.OPS, items);
+      if (fl) items.forEach((it, i) => { it.tr = fl.tr[i]; it.exactStr = fl.exact[i]; });
+      // 줄 끝(다음 조각이 다른 줄에서 시작하는 자리) 가운데 공백 글자가 있는 곳이 얼마나 되는지 센다
+      if (fl) {
+        const solid = items.filter((it) => it.str.trim()); // 공백만 든 조각은 건너뛴다(pdf.js는 줄 끝 공백을 따로 떼어 낸다)
+        for (let i = 0; i + 1 < solid.length; i += 1) {
+          if (Math.abs(solid[i + 1].y - solid[i].y) <= Math.max(2, solid[i].h * 0.45)) continue;
+          flowEnds += 1;
+          if (solid[i].tr > 0) flowSpaced += 1;
+        }
+      }
       const tables = buildTables(pageSegments(ops, lib.OPS));
       const loose = [];
       for (const it of items) {
@@ -973,9 +1044,21 @@
         while (c < tb.C - 1 && px > tb.xs[c + 1]) c += 1;
         tb.cellAt(r, c).items.push(it);
       }
-      const looseLines = itemsToLines(loose, widths).filter((ln) => unmark(ln.text));
-      for (const ln of looseLines) addVocab(vocab, ln.text);
-      for (const tb of tables) {
+      pages.push({ p, tables, loose, items, view });
+      page.cleanup();
+    }
+    const pageCount = doc.numPages;
+    await doc.destroy();
+
+    // 한글이 만든 PDF처럼 띄어쓰기를 공백 글자로 남기는 문서인지: 줄 끝 가운데 공백 글자가 있는 곳이 어느 정도 있으면 그렇다.
+    // 브라우저·워드 등이 만든 PDF는 줄 끝 공백을 버리므로 이 단서를 쓰지 않고 간격과 낱말 사전으로 추정한다.
+    const trust = flowSpaced >= 5 && flowSpaced / flowEnds >= 0.15;
+    for (const pg of pages) {
+      if (trust) for (const it of pg.items) if (it.exactStr != null) { it.str = it.exactStr; it.ex = true; }
+      const widths = glyphWidths(pg.items);
+      pg.looseLines = itemsToLines(pg.loose, widths).filter((ln) => unmark(ln.text));
+      for (const ln of pg.looseLines) addVocab(vocab, ln.text);
+      for (const tb of pg.tables) {
         tb.padL = [];
         tb.padR = [];
         for (const cell of tb.cells) {
@@ -990,11 +1073,7 @@
           }
         }
       }
-      pages.push({ p, tables, looseLines, view });
-      page.cleanup();
     }
-    const pageCount = doc.numPages;
-    await doc.destroy();
 
     // 쪽마다 되풀이되는 머리말·바닥글(학교 이름, '3학년 2학기 평가계획', '2 / 7' 따위)을 가려낸다.
     // 이런 글이 표 사이에 끼면 쪽을 넘어 이어지는 표가 끊어져 둘째 쪽부터 읽히지 않는다.
@@ -1019,6 +1098,8 @@
       }
     });
 
+    const cellBox = (tb, cell) => ({ left: tb.xs[cell.c], right: tb.xs[cell.c2 + 1], padL: tb.padL[cell.c], padR: tb.padR[cell.c2 + 1] });
+
     const blocks = [];
     const pageInfo = {};
     let lastTable = null;
@@ -1028,7 +1109,7 @@
       let chars = 0; // 그 쪽에서 읽은 글자 수(0에 가까우면 스캔한 그림 쪽일 수 있다)
       const noteCodes = (t) => { chars += flatLen(t); for (const m of String(t).matchAll(STD_CODE)) codes.add(m[0].replace(/\s+/g, '').replace(/[–—‐‑−－]/g, '-')); };
       for (const ln of pg.looseLines) {
-        const text = clean(mend(tidyLine(ln.text, vocab), vocab));
+        const text = clean(ln.exact ? ln.text : mend(tidyLine(ln.text, vocab), vocab));
         noteCodes(text);
         if (ln.dup) continue;
         pageBlocks.push({ y: ln.y, block: { type: 'p', text, page: pg.p, edge: ln.rep } }); // edge: 여러 쪽에 되풀이되는 머리말·바닥글. 한 번만 나오는 글은 구역 제목일 수 있어 표를 끊는다
@@ -1037,8 +1118,13 @@
       for (const tb of pg.tables) {
         const H = pg.view[3] - pg.view[1] || 842;
         const table = { type: 'table', rows: tb.R, cols: tb.C, cells: [], page: pg.p, xs: tb.xs, top: (pg.view[3] - tb.yTop) / H, bottom: (pg.view[3] - tb.yBottom) / H }; // top·bottom: 쪽 맨 위에서 표의 위·아래 끝까지의 거리(쪽 높이에 대한 비율)
+        table.trust = trust; // 공백 글자로 띄어쓰기를 알 수 있는 PDF인가(칸이 쪽을 넘어 나뉠 때 낱말 중간에서 끊겼는지 가리는 데 쓴다)
         for (const cell of tb.cells) {
-          table.cells.push({ r: cell.r, c: cell.c, rs: cell.r2 - cell.r + 1, cs: cell.c2 - cell.c + 1, text: clean(joinWrapped(cell.lines, { left: tb.xs[cell.c], right: tb.xs[cell.c2 + 1], padL: tb.padL[cell.c], padR: tb.padR[cell.c2 + 1] }, vocab)) });
+          let text = clean(joinWrapped(cell.lines, cellBox(tb, cell), vocab, trust));
+          // 칸의 마지막 줄이 낱말 경계에서 끝났으면 공백 하나를 남긴다(다음 쪽 첫머리 조각을 이을 때 띄울지 알려 준다)
+          const last = cell.lines[cell.lines.length - 1];
+          if (trust && text && last && last.trail === true) text += ' ';
+          table.cells.push({ r: cell.r, c: cell.c, rs: cell.r2 - cell.r + 1, cs: cell.c2 - cell.c + 1, text });
         }
         for (const c of table.cells) noteCodes(c.text);
         if (table.cells.some((c) => c.text)) {
