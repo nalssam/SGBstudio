@@ -34,6 +34,61 @@
     return root.fflate.zipSync(files, { level: 6 });
   };
 
+  // 모든 시트를 표로 읽는다: [{ name: 시트 이름, rows: [[칸 글, …], …] }]. 칸 주소(r="C5")를 따라 빈칸도 자리를 지킨다.
+  const unxml = (t) => String(t).replace(/&#x([0-9a-f]+);/gi, (_, x) => String.fromCodePoint(parseInt(x, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d))
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+  const textsIn = (xml) => (String(xml).replace(/<rPh[\s\S]*?<\/rPh>/g, '').match(/<t(?:\s[^>]*)?>[\s\S]*?<\/t>/g) || []).map((x) => unxml(x.replace(/<[^>]+>/g, ''))).join('');
+  const attr = (tag, name) => { const m = new RegExp('\\b' + name + '="([^"]*)"').exec(tag); return m ? unxml(m[1]) : ''; };
+  const colIndex = (ref) => { const m = /^([A-Z]+)/.exec(ref || ''); if (!m) return -1; let n = 0; for (const ch of m[1]) n = n * 26 + (ch.charCodeAt(0) - 64); return n - 1; };
+  X.readTables = async (src) => {
+    const u8 = src instanceof Uint8Array ? src : new Uint8Array(await src.arrayBuffer());
+    let files;
+    try { files = root.fflate.unzipSync(u8, { filter: (f) => /^xl\/(sharedStrings\.xml|workbook\.xml|_rels\/workbook\.xml\.rels|worksheets\/[^/]+\.xml)$/.test(f.name) }); } catch (e) { throw new Error('엑셀(.xlsx) 파일을 열지 못했습니다. 예전 형식(.xls)이면 엑셀에서 .xlsx로 다시 저장해 주세요.'); }
+    const dec = (b) => root.fflate.strFromU8(b);
+    const shared = [];
+    if (files['xl/sharedStrings.xml']) for (const m of dec(files['xl/sharedStrings.xml']).matchAll(/<si>([\s\S]*?)<\/si>|<si\/>/g)) shared.push(m[1] ? textsIn(m[1]) : '');
+    const rels = {};
+    if (files['xl/_rels/workbook.xml.rels']) for (const m of dec(files['xl/_rels/workbook.xml.rels']).matchAll(/<Relationship\b[^>]*>/g)) rels[attr(m[0], 'Id')] = attr(m[0], 'Target');
+    const order = [];
+    if (files['xl/workbook.xml']) {
+      for (const m of dec(files['xl/workbook.xml']).matchAll(/<sheet\b[^>]*>/g)) {
+        const target = rels[attr(m[0], 'r:id')] || '';
+        if (target) order.push({ name: attr(m[0], 'name'), path: 'xl/' + target.replace(/^\/?xl\//, '').replace(/^\//, '') });
+      }
+    }
+    if (!order.length) Object.keys(files).filter((n) => /^xl\/worksheets\/[^/]+\.xml$/.test(n)).sort().forEach((n, i) => order.push({ name: 'Sheet' + (i + 1), path: n }));
+    const out = [];
+    for (const sh of order) {
+      if (!files[sh.path]) continue;
+      const rows = [];
+      for (const rm of dec(files[sh.path]).matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>/g)) {
+        const rIdx = (parseInt(attr('<row ' + rm[1], 'r'), 10) || rows.length + 1) - 1;
+        const cells = [];
+        let next = 0;
+        for (const cm of rm[2].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+          const tag = '<c ' + cm[1];
+          let ci = colIndex(attr(tag, 'r'));
+          if (ci < 0) ci = next;
+          next = ci + 1;
+          const t = attr(tag, 't');
+          const body = cm[2] || '';
+          const v = (/<v>([\s\S]*?)<\/v>/.exec(body) || [])[1];
+          let val = '';
+          if (t === 's') val = shared[+v] || '';
+          else if (t === 'inlineStr') val = textsIn(body);
+          else if (t === 'b') val = v === '1' ? 'TRUE' : v === '0' ? 'FALSE' : '';
+          else if (v != null) val = unxml(v);
+          cells[ci] = val;
+        }
+        for (let i = 0; i < cells.length; i += 1) if (cells[i] == null) cells[i] = '';
+        rows[rIdx] = cells;
+      }
+      for (let i = 0; i < rows.length; i += 1) if (!rows[i]) rows[i] = [];
+      out.push({ name: sh.name, rows });
+    }
+    return out;
+  };
+
   // 첫 시트의 칸 글을 줄마다 탭으로 이어 돌려준다(활동 목록·문장 모음 읽기용)
   X.readText = async (file) => {
     const u8 = new Uint8Array(await file.arrayBuffer());

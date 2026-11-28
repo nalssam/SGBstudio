@@ -67,10 +67,11 @@
   R.limit = (school, kind) => { const L = LIMITS[school] || LIMITS.elem; return L[kind] != null ? L[kind] : L.act; };
   // 담당 역할에 따라 보이는 화면. 평가를 시작하기 전(시작·평가 설정 다음)에 AI 연결을 거친다.
   R.views = (school, role) => {
-    const all = ['start', 'assess', 'ai', 'grade', 'subject', 'activity', 'behavior', 'check', 'export'];
+    // data: 학생 자료(엑셀·CSV·PDF)를 한꺼번에 넣고 모든 초안을 한 번에 만든다
+    const all = ['start', 'assess', 'ai', 'data', 'grade', 'subject', 'activity', 'behavior', 'check', 'export'];
     if (school === 'elem' || !role || role === 'both') return all;
-    if (role === 'subject') return ['start', 'assess', 'ai', 'grade', 'subject', 'check', 'export'];
-    return ['start', 'ai', 'activity', 'behavior', 'check', 'export'];
+    if (role === 'subject') return ['start', 'assess', 'ai', 'data', 'grade', 'subject', 'check', 'export'];
+    return ['start', 'ai', 'data', 'activity', 'behavior', 'check', 'export'];
   };
   // 체육·예술 과목(성취도 3단계, 실기·태도 중심)
   R.isArts = (name) => /(체육|음악|미술|예술|운동과 건강|스포츠)/.test(String(name || ''));

@@ -19,6 +19,8 @@
       if (!hasInput(no)) continue;
       const b = behOf(no);
       input[no] = { 키워드: b.keys.filter((k) => !grow.has(k)), 성장지원: b.keys.filter((k) => grow.has(k)), 추가: b.extra, 메모: b.note || '', 기본문장: E.behaviorDraft(no).replace(/^\(\d학기\)\s*/, '') };
+      const facts = S.evidence ? S.evidence.facts('beh', no, 400) : '';
+      if (facts) input[no].자료 = facts;
     }
     const list = Object.keys(input);
     if (!list.length) { U.toast('키워드를 고른 학생이 없습니다.'); return; }
@@ -49,6 +51,8 @@
     } catch (e) { prog.close(); U.fail(e); }
     S.app.refresh();
   }
+
+  S.writeBehavior = write;
 
   S.views.behavior = {
     head: () => {

@@ -25,6 +25,7 @@
       beh: {},
       custom: { act: { auto: [], club: [], career: [], serve: [], free: [] } },
       subjNotes: {}, // 세특 관찰 메모: {과목id: {번호: 글}}
+      evidence: {}, // 학생 자료에서 가져온 근거 글(AI가 참고): {'s:과목id'|'beh'|'act:영역': {번호: [{ from, t }]}}
       // fill: 평가하지 않은 항목을 어떤 단계로 쓸지('auto' 기본 단계 · 'none' 쓰지 않음 · 단계 번호)
       opts: { length: 'all', prefix: 'colon', semTag: false, batch: 4, fill: 'auto' },
       ui: { subject: null, student: 1, gradeMode: 'item', actArea: 'auto', subjView: 'student' },
@@ -55,7 +56,7 @@
       st.drafts.act[a] = st.drafts.act[a] || {};
       st.custom.act[a] = st.custom.act[a] || [];
     }
-    for (const k of ['grades', 'notes', 'beh']) st[k] = st[k] || {};
+    for (const k of ['grades', 'notes', 'beh', 'evidence', 'subjNotes']) st[k] = st[k] && typeof st[k] === 'object' ? st[k] : {};
     st.drafts.subj = st.drafts.subj || {};
     st.drafts.beh = st.drafts.beh || {};
     st.subjects = Array.isArray(st.subjects) ? st.subjects : [];
@@ -169,6 +170,8 @@
     write();
   };
   store.level = () => S.rules.level(store.state.meta.school);
+  // 행발 키워드 은행의 낱말들
+  store.behKeys = () => (root.SGB_BANK && root.SGB_BANK.beh ? root.SGB_BANK.beh.groups.flatMap((g) => g.keys.map((k) => k.k)) : []);
   // 이 반에서 쓰는 창체 영역
   store.actAreas = () => {
     const m = store.state.meta;
@@ -239,6 +242,7 @@
     for (const it of s.items) delete st.grades[it.id];
     delete st.notes[id];
     delete st.drafts.subj[id];
+    if (st.evidence) delete st.evidence['s:' + id];
     st.subjects = st.subjects.filter((x) => x.id !== id);
     if (st.ui.subject === id) st.ui.subject = st.subjects[0] ? st.subjects[0].id : null;
     store.touch();

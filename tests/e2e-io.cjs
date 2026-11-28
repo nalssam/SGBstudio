@@ -222,6 +222,52 @@ function mockAnswer(prompt) {
     await page.context().close();
   }
 
+  // ── 1-1c. 입장 화면의 사전 준비물과 실습 자료, 학생 자료 한꺼번에 넣기 ─────────────
+  {
+    const fflate = require('../vendor/fflate.min.js');
+    const page = await newPage();
+    await gotoApp(page, base);
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await page.evaluate(() => { SGB.app.gateOpen = true; SGB.app.go('gate'); });
+    await page.waitForSelector('.gate-prep');
+    const prep = await page.evaluate(() => ({ items: document.querySelectorAll('.prep-list li').length, links: [...document.querySelectorAll('.prep-dl a')].map((a) => a.getAttribute('href')) }));
+    check('입장 화면: 사전 준비물 칸(6가지)', prep.items === 6, JSON.stringify(prep));
+    check('입장 화면: 실습 자료 3묶음이 사이트에 있다', prep.links.length === 3 && prep.links.every((l) => fs.existsSync(path.join(root, 'dist', l))), prep.links.join(', '));
+    const box = await page.evaluate(() => { const a = document.querySelector('.gate-prep').getBoundingClientRect(); const b = document.querySelector('.gate-grid').getBoundingClientRect(); return { side: a.left >= b.right - 1, w: Math.round(a.width) }; });
+    check('넓은 화면에서는 준비물 칸이 학교급 카드 옆에 놓인다', box.side, JSON.stringify(box));
+    await page.locator('.gate-grade[data-school="elem"][data-grade="6"]').click();
+    await page.waitForSelector('#drop');
+    await page.waitForTimeout(800);
+    const zip = fflate.unzipSync(new Uint8Array(fs.readFileSync(path.join(root, 'dist/practice/practice-elem6.zip'))));
+    const names = Object.keys(zip);
+    const payload = (n) => ({ name: n, mimeType: 'application/octet-stream', buffer: Buffer.from(zip[n]) });
+    await page.setInputFiles('#drop input[type=file]', payload(names.find((n) => /평가계획서/.test(n))));
+    await page.waitForSelector('.modal');
+    await page.locator('.modal-foot .btn.primary').click();
+    await page.waitForSelector('.subject-card');
+    check('실습 평가계획서: 10과목 20항목', (await page.evaluate(() => SGB.store.items().length)) === 20);
+    await page.click('.nav-item[data-v="data"]');
+    await page.waitForSelector('#data-drop');
+    await page.setInputFiles('#data-drop input[type=file]', names.filter((n) => /^[2-8]_/.test(n) && !/연간활동계획/.test(n)).map(payload));
+    await page.waitForSelector('.modal .data-src', { timeout: 30000 });
+    const rows = await page.evaluate(() => [...document.querySelectorAll('.modal .data-src')].map((r) => ({ on: r.querySelector('input[type=checkbox]').checked, sel: r.querySelector('select').value })));
+    check('학생 자료: 모든 묶음의 넣을 곳을 찾았다', rows.length >= 30 && rows.every((r) => r.on && r.sel !== 'none'), `${rows.length}묶음, 못 찾음 ${rows.filter((r) => r.sel === 'none').length}`);
+    await page.locator('.modal-foot .btn', { hasText: '넣기' }).click();
+    await page.waitForFunction(() => !document.querySelector('.modal'));
+    const st = await page.evaluate(() => { const s = SGB.store.state; const p = SGB.store.progress(); return { count: s.meta.count, graded: p.graded, cells: p.gradeCells, beh: Object.keys(s.beh).length, act: Object.keys(s.drafts.act.club).length, ev: Object.keys(s.evidence).length, json: JSON.stringify(s) }; });
+    check('학생 자료: 학생 수를 자료에 맞춘다(20명)', st.count === 20, String(st.count));
+    check('학생 자료: 평가 값이 모든 칸에 들어간다(체크표 + 퀴즈 점수)', st.graded === st.cells && st.cells === 400, `${st.graded}/${st.cells}`);
+    check('학생 자료: 행발·창체·AI 근거가 들어간다', st.beh === 20 && st.act === 20 && st.ev === 3, JSON.stringify({ beh: st.beh, act: st.act, ev: st.ev }));
+    const people = (() => { const t = require('node:child_process').execFileSync(process.execPath, ['-e', `globalThis.window=globalThis;globalThis.fflate=require(${JSON.stringify(path.join(root, 'vendor/fflate.min.js'))});(0,eval)(require('fs').readFileSync(${JSON.stringify(path.join(root, 'src/js/66-xlsx.js'))},'utf8'));SGB.xlsx.readTables(new Uint8Array(Buffer.from(process.argv[1],'base64'))).then((t)=>console.log(JSON.stringify(t[0].rows.slice(2).map((r)=>r[1]))))`, Buffer.from(zip['8_행발_관찰기록.xlsx']).toString('base64')]).toString(); return JSON.parse(t); })();
+    check('학생 자료: 학생 이름은 어디에도 저장하지 않는다', people.length === 20 && people.every((n) => !st.json.includes(n)), people.filter((n) => st.json.includes(n)).join(','));
+    await page.locator('.make-all .btn', { hasText: '모든 초안' }).click();
+    await page.waitForTimeout(400);
+    const made = await page.evaluate(() => { const p = SGB.store.progress(); const s = SGB.store.state; return { subj: p.subj, cells: p.subjCells, beh: Object.values(s.drafts.beh).filter((d) => d && d.t).length }; });
+    check('한 번에: 교과 200칸과 행발 20명 초안', made.subj === made.cells && made.cells === 200 && made.beh === 20, JSON.stringify(made));
+    check('학생 자료 흐름 콘솔 오류 없음', page.errors.length === 0, page.errors.join(' | '));
+    await page.context().close();
+  }
+
   // ── 1-2. 파일을 직접 연 경우(file://)의 PDF 읽기 ─────────────────────
   {
     const page = await newPage();
@@ -269,7 +315,7 @@ function mockAnswer(prompt) {
     await page.waitForFunction(() => /47회/.test(document.querySelector('.ai-panel').textContent));
     check('오늘 남은 무료 요청 수를 보여 준다', true);
     await shot(page, '42-ai-connected');
-    check('연결되면 위에 연결됨을 보이고 다음 단계로 안내한다', /연결됨/.test(await page.locator('.ai-status').textContent()) && (await page.locator('.ai-status .btn', { hasText: '다음: 평가 입력' }).count()) === 1);
+    check('연결되면 위에 연결됨을 보이고 다음 단계로 안내한다', /연결됨/.test(await page.locator('.ai-status').textContent()) && (await page.locator('.ai-status .btn', { hasText: '다음: 학생 자료' }).count()) === 1);
     await page.evaluate(() => { for (const p of SGB.ai.PROVIDERS) p.gap = 0; SGB.sleep = () => Promise.resolve(); });
 
     // 교과: 전체 AI 다듬기 (첫 요청은 429 → 다시 시도)
@@ -489,14 +535,14 @@ function mockAnswer(prompt) {
     await page.locator('.notice.next .btn', { hasText: 'AI 연결' }).click();
     await page.waitForSelector('.ai-panel');
     check('AI 연결 화면: 건너뛸 수 있다고 알린다', /AI는 선택입니다/.test(await page.locator('.ai-status').textContent()));
-    check('길잡이 순서: 평가 설정 → AI 연결 → 평가 입력', await page.evaluate(() => { const ids = [...document.querySelectorAll('.nav-item')].map((b) => b.dataset.v); return ids.indexOf('ai') === ids.indexOf('assess') + 1 && ids.indexOf('grade') === ids.indexOf('ai') + 1; }));
+    check('길잡이 순서: 평가 설정 → AI 연결 → 학생 자료 → 평가 입력', await page.evaluate(() => { const ids = [...document.querySelectorAll('.nav-item')].map((b) => b.dataset.v); return ids.indexOf('ai') === ids.indexOf('assess') + 1 && ids.indexOf('data') === ids.indexOf('ai') + 1 && ids.indexOf('grade') === ids.indexOf('data') + 1; }));
     check('연결 전에는 AI를 쓰는 단추가 연결 창을 연다', await page.evaluate(() => SGB.ui.needAi() === false));
     await page.waitForSelector('.modal .ai-panel');
     check('연결 창에도 같은 카드가 있다', (await page.locator('.modal .ai-card').count()) >= 5 && /문장을 다듬으려면/.test(await page.locator('.modal .ai-status').textContent()));
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('.modal'));
-    await page.locator('.ai-status .btn', { hasText: 'AI 없이 다음: 평가 입력' }).click();
-    await page.waitForFunction(() => SGB.app.view === 'grade');
+    await page.locator('.ai-status .btn', { hasText: 'AI 없이 다음: 학생 자료' }).click();
+    await page.waitForFunction(() => SGB.app.view === 'data');
     check('건너뛰면 다시 권하지 않는다', (await page.evaluate(() => SGB.store.state.meta.aiAsked)) === true);
     await page.click('.nav-item[data-v="start"]');
     check('시작 화면도 다시 AI 연결로 보내지 않는다', (await page.locator('.btn', { hasText: '다음: AI 연결' }).count()) === 0);

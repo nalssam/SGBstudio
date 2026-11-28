@@ -11,6 +11,7 @@
     start: { name: '시작', sub: '학급과 평가계획서', icon: 'home', tone: 'blue' },
     assess: { name: '평가 설정', sub: '성취기준과 단계별 기준', icon: 'sliders', tone: 'indigo' },
     ai: { name: 'AI 연결', sub: '선택 · 제미나이·클로드·챗GPT', icon: 'wand', tone: 'purple' },
+    data: { name: '학생 자료', sub: '엑셀·CSV·PDF 한꺼번에', icon: 'table', tone: 'teal' },
     grade: { name: '평가 입력', sub: '그래프로 수준 정하기', icon: 'chart', tone: 'teal' },
     subject: { name: '교과', sub: '성취수준 및 특기사항', icon: 'book', tone: 'green' },
     activity: { name: '창체', sub: '자율·동아리·진로·봉사', icon: 'sparkle', tone: 'orange' },

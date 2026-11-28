@@ -381,7 +381,7 @@ button.chip:hover { border-color: var(--ink-3); }
 .app.gated { grid-template-columns: minmax(0, 1fr); }
 .app.gated .side { display: none; }
 .app.gated .main { padding-block: 40px 80px; }
-.app.gated .wrap { max-width: 1180px; }
+.app.gated .wrap { max-width: 1520px; }
 .gate { display: grid; gap: 26px; }
 .gate-head { text-align: center; display: grid; justify-items: center; gap: 12px; }
 .gate-brand { display: inline-flex; align-items: center; gap: 10px; text-align: left; }
@@ -616,3 +616,43 @@ button.nchip:hover { border-color: var(--ink-3); }
 .nlegend span { display: inline-flex; align-items: center; gap: 5px; }
 .nlegend .nchip { min-width: 0; width: 12px; height: 12px; padding: 0; border-radius: 4px; display: inline-block; }
 .neis-card ul.steps { list-style: disc; }
+
+/* ── 입장 화면: 사전 준비물 ─────────────────────────────── */
+:root { --prep-bg: #fff7e8; --prep-line: #f1c27a; --prep-ink: #8a4b00; --prep-must: #c9001a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --prep-bg: #2a2012; --prep-line: #7a5320; --prep-ink: #ffc56e; --prep-must: #ff8080; } }
+:root[data-theme="dark"] { --prep-bg: #2a2012; --prep-line: #7a5320; --prep-ink: #ffc56e; --prep-must: #ff8080; }
+.gate-main { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 16px; align-items: stretch; }
+.gate-prep { position: relative; display: flex; flex-direction: column; gap: 14px; padding: 20px; border-radius: 24px; background: linear-gradient(165deg, var(--prep-bg), var(--panel) 75%); border: 1.5px solid var(--prep-line); box-shadow: var(--shadow); min-width: 0; animation: sgb-rise .5s .22s cubic-bezier(.2, .7, .2, 1) both; }
+.prep-head h2 { font-size: 20px; font-weight: 720; letter-spacing: -.02em; margin-top: 8px; }
+.prep-head p { font-size: 13px; color: var(--ink-2); margin-top: 3px; }
+.prep-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: var(--prep-ink); background: color-mix(in srgb, var(--prep-line) 30%, transparent); border-radius: var(--r-pill); padding: 3px 10px; letter-spacing: .02em; }
+.prep-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.prep-list li { display: flex; gap: 10px; align-items: flex-start; }
+.prep-list li .tile { margin-top: 1px; }
+.prep-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 14px; }
+.prep-fmt { font-size: 11px; color: var(--ink-3); }
+.prep-need { font-size: 10.5px; font-weight: 700; border-radius: 6px; padding: 1px 6px; background: var(--fill-2); color: var(--ink-2); }
+.prep-need.must { background: var(--bad-soft); color: var(--prep-must); }
+.prep-list p { font-size: 12.5px; color: var(--ink-2); line-height: 1.45; margin-top: 1px; }
+.prep-try { border-top: 1px dashed var(--prep-line); padding-top: 12px; display: grid; gap: 6px; }
+.prep-try b { font-size: 14px; }
+.prep-try p { font-size: 12.5px; color: var(--ink-2); }
+.prep-dl { display: flex; flex-wrap: wrap; gap: 6px; }
+.prep-dl a { text-decoration: none; }
+.prep-foot { margin-top: auto; font-size: 12px; color: var(--ink-3); display: flex; gap: 4px; align-items: flex-start; }
+@media (max-width: 1380px) {
+  .gate-main { grid-template-columns: minmax(0, 1fr); }
+  .gate-prep { order: -1; }
+  .prep-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) { .prep-list { grid-template-columns: minmax(0, 1fr); } }
+.data-list { display: grid; }
+.data-file { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 650; color: var(--ink-2); padding: 14px 0 6px; border-bottom: 1px solid var(--line-2); }
+.data-file:first-child { padding-top: 0; }
+.data-src { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(180px, 300px); gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line-2); }
+.data-src > input { width: 16px; height: 16px; accent-color: var(--accent); }
+.data-info { display: grid; gap: 3px; min-width: 0; }
+.data-sample { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.data-src .inp { height: 34px; font-size: 13px; }
+@media (max-width: 700px) { .data-src { grid-template-columns: auto minmax(0, 1fr); } .data-src .inp { grid-column: 2; } }
+.make-all { border: 1.5px solid color-mix(in srgb, var(--good) 40%, transparent); }

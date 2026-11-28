@@ -42,9 +42,9 @@
   P.groups = (cells) => {
     const map = new Map();
     for (const c of cells) {
-      const key = c.sid + '\u0001' + c.basis;
+      const key = c.sid + '\u0001' + c.basis + '\u0001' + (c.facts || '');
       let g = map.get(key);
-      if (!g) { g = { sid: c.sid, subject: c.subject, basis: c.basis, labels: c.labels || [], cells: [] }; map.set(key, g); }
+      if (!g) { g = { sid: c.sid, subject: c.subject, basis: c.basis, labels: c.labels || [], facts: c.facts || '', cells: [] }; map.set(key, g); }
       g.cells.push(c);
     }
     return Array.from(map.values());
@@ -58,7 +58,7 @@
     let size = 0;
     const flush = () => { if (cur.length) reqs.push(cur); cur = []; size = 0; };
     for (const g of groups) {
-      const one = g.basis.length + 16;
+      const one = g.basis.length + 16 + (g.facts ? Math.round(g.facts.length * 0.6) : 0);
       let rest = g.cells;
       while (rest.length) {
         const room = Math.floor((max - size) / one);
@@ -80,6 +80,7 @@
     parts.forEach((p, i) => {
       const row = { 과목: p.g.subject, 초안: p.g.basis, 개수: p.cells.length };
       if (p.g.labels && p.g.labels.length) row.수준 = p.g.labels;
+      if (p.g.facts) row.근거 = p.g.facts;
       const avoid = ctx.avoid ? ctx.avoid(p) : [];
       if (avoid.length) row['피할 문장'] = avoid;
       input['g' + (i + 1)] = row;
@@ -92,7 +93,8 @@
       `[분량] ${ctx.len || '글마다 초안과 비슷한 길이'}${ctx.limit ? ', ' + ctx.limit : ''}. 초안보다 길어지지 않게 합니다.`,
       '[방법]',
       "- 묶음마다 '초안'을 바탕으로 '개수'만큼의 글을 씁니다. 글 하나가 학생 한 명의 것입니다.",
-      '- 모든 글은 초안과 뜻이 같고 드러나는 수준도 같아야 합니다. 초안에 없는 활동이나 사실을 더하지 않습니다.',
+      '- 모든 글은 초안과 뜻이 같고 드러나는 수준도 같아야 합니다. 초안에 없는 활동이나 사실을 더하지 않습니다(아래 근거는 예외).',
+      "- '근거'가 있는 묶음은 그 학생의 실제 답변·대화·점수·관찰 기록입니다. 그 가운데 학생의 생각이나 과정이 드러나는 구체적인 사실을 한두 가지 골라 초안에 자연스럽게 녹여 씁니다. 근거에 없는 사실은 지어내지 않고, 점수·이름·대화 상대(AI 챗봇)는 쓰지 않으며, 이때는 초안보다 한 문장쯤 길어져도 됩니다.",
       '- 어느 두 글에도 똑같은 문장이 있으면 안 됩니다(다른 묶음의 글과도 마찬가지). 글마다 문장을 잇거나 나누는 방식, 말의 차례, 서술어, 꾸미는 말을 달리합니다.',
       "- '수준'은 평가 항목별 단계입니다. 그 단계에 어울리는 표현을 아래에서 고루 골라 쓰고, 다른 단계처럼 읽히게 쓰지 않습니다.",
       ...palette,

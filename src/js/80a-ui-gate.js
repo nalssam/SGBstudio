@@ -51,6 +51,31 @@
     el.addEventListener('pointerleave', () => { el.style.transform = ''; });
   }
 
+  // 사전 준비물: 시작하기 전에 챙기면 한 번에 끝나는 자료들과 실습용 가상 자료
+  const PRACTICE = [
+    { id: 'elem', file: 'practice-elem6.zip', label: '초6', sub: '10과목' },
+    { id: 'mid', file: 'practice-mid3.zip', label: '중3', sub: '8과목' },
+    { id: 'high', file: 'practice-high1.zip', label: '고1', sub: '6과목' },
+  ];
+  U.practiceUrl = (file) => ((S.env.artifact || S.env.canvas) ? 'https://sgbstudio.vercel.app/' : '') + 'practice/' + file;
+  function prepPanel() {
+    const ITEMS = [
+      ['doc', 'indigo', '평가계획서', 'HWP·HWPX·PDF', '교과 성취기준과 단계별 기준(루브릭)을 읽어 평가 항목을 만듭니다.', '교과 필수'],
+      ['table', 'teal', '학생별 평가 기록', '엑셀·CSV', '매우 잘함·보통 체크표, 수행평가 점수, 구글 설문 퀴즈 결과', '권장'],
+      ['file', 'blue', '학생 답변·산출물', 'PDF·엑셀', '서술형 답안지, 브리스크 등 챗봇 대화 기록, 학생 제출물', '있으면'],
+      ['sparkle', 'orange', '창체 계획서·활동 기록', '한글·엑셀', '연간 활동 계획과 동아리·진로 활동 메모', '담임'],
+      ['heart', 'pink', '행발 관찰 기록', '엑셀', '교사의 관찰 메모와 특성 체크(배려·책임 등)', '담임 필수'],
+      ['wand', 'purple', 'AI 계정', '', '제미나이·클로드·챗GPT. 없어도 기준 문장으로 초안이 나옵니다.', '선택'],
+    ];
+    return h('aside', { class: 'gate-prep', 'aria-label': '사전 준비물' },
+      h('div', { class: 'prep-head' }, h('span', { class: 'prep-badge' }, S.icon('list', 13), '사전 준비물'), h('h2', null, '시작 전에 챙겨 두세요'), h('p', null, '모아서 한꺼번에 올리면 모든 학생의 생기부 초안이 한 번에 끝납니다.')),
+      h('ol', { class: 'prep-list' }, ITEMS.map(([icon, tone, name, fmt, desc, need]) => h('li', null, S.tile(icon, tone, 30),
+        h('div', { class: 'grow' }, h('div', { class: 'prep-name' }, h('b', null, name), h('span', { class: 'prep-fmt' }, fmt), h('span', { class: 'prep-need' + (/필수/.test(need) ? ' must' : '') }, need)), h('p', null, desc))))),
+      h('div', { class: 'prep-try' }, h('b', null, '실습용 가상 자료로 먼저 해 보기'), h('p', null, '가상 학생 20명의 평가계획서·체크표·퀴즈·답안·대화 기록·창체·행발 파일 묶음입니다.'),
+        h('div', { class: 'prep-dl' }, PRACTICE.map((x) => h('a', { class: 'btn soft small', href: U.practiceUrl(x.file), download: S.env.artifact || S.env.canvas ? null : x.file, target: '_blank', rel: 'noopener', dataset: { practice: x.id } }, S.icon('download', 14), `${x.label} · ${x.sub}`)))),
+      h('p', { class: 'prep-foot' }, S.icon('lock', 13), ' 이름이 든 파일도 괜찮습니다. 번호를 찾는 데만 쓰고 저장하지 않습니다.'));
+  }
+
   S.views.gate = {
     head: () => ({}),
     render(el) {
@@ -67,7 +92,7 @@
           h('h1', null, '어느 학교의 생활기록부를 쓰시나요?'),
           S.svg('<svg class="draw-line" viewBox="0 0 220 14" aria-hidden="true"><path d="M4 9 C 50 2, 90 13, 130 7 S 196 3, 216 8"/></svg>'),
           h('p', null, '학교급마다 항목 이름, 글자 수, 쓰는 순서가 다릅니다. 고르신 학교급에 맞춰 화면과 점검 규칙이 바뀝니다.')),
-        h('div', { class: 'gate-grid' }, ['elem', 'mid', 'high'].map((k) => levelCard(RU.level(k)))),
+        h('div', { class: 'gate-main' }, h('div', { class: 'gate-grid' }, ['elem', 'mid', 'high'].map((k) => levelCard(RU.level(k)))), prepPanel()),
         resume,
         h('div', { class: 'gate-foot' },
           h('span', null, S.icon('lock', 14), '로그인 없음 · 학생 이름 없이 번호로만 · 자료는 이 브라우저에만'),

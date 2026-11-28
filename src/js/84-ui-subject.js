@@ -99,7 +99,8 @@
         // 직접 고친 글은 그 글을, 나머지는 기준 문장으로 만든 글을 바탕으로 삼는다
         const basis = edited ? d.t : info.t || (d && d.t) || '';
         if (!basis) continue;
-        cells.push({ sid: s.id, subject: s.name, no, basis, labels: info.levels.map((lv) => labels[lv]), fill: edited ? d.fill || 0 : info.assumed });
+        const facts = S.evidence ? S.evidence.facts('s:' + s.id, no, 500) : '';
+        cells.push({ sid: s.id, subject: s.name, no, basis, labels: info.levels.map((lv) => labels[lv]), fill: edited ? d.fill || 0 : info.assumed, facts });
       }
     }
     if (!cells.length) { U.toast("다듬을 초안이 없습니다. 먼저 '전체 학생 초안 만들기'를 눌러 주세요."); return; }
@@ -135,6 +136,8 @@
       U.fail(e);
     }
   }
+
+  S.polishSubjects = polish;
 
   // ── 현황 ────────────────────────────────────────────────────────────
   function studentStatus(no) {

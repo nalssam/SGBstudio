@@ -1158,7 +1158,7 @@
   }
   const flatLen = (t) => String(t || '').replace(/\s+/g, '').length;
   // 성취기준 코드(쪽마다 몇 개가 적혀 있는지 세는 데 쓴다)
-  const STD_CODE = /\[\s*\d{1,2}\s*[가-힣A-Za-zⅠⅡ]{1,6}\s*\d{0,2}\s*[-–—‐‑−－]\s*\d{2}(?:\s*[-–—‐‑−－]\s*\d{2})?\s*\]/g;
+  const STD_CODE = /\[\s*\d{1,2}\s*[가-힣A-Za-zⅠⅡ]{1,6}(?:\s*\([가-힣]{1,4}\))?\s*\d{0,2}\s*[-–—‐‑−－]\s*\d{2}(?:\s*[-–—‐‑−－]\s*\d{2})?\s*\]/g;
   const isPageFurniture = (t) => /^[-–—\s]*\d{1,3}[-–—\s]*$/.test(t) || /^\d{1,3}\s*\/\s*\d{1,3}$/.test(t);
   // 두 표의 세로선 위치가 같은지(너비가 조금 달라도 비율이 같으면 같은 표로 본다)
   function sameColumns(a, b) {

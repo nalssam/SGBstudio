@@ -32,7 +32,7 @@ const check = (name, ok, extra) => { if (!ok) failed += 1; console.log(`${ok ? '
   await page.locator('.gate-grade[data-school="elem"][data-grade="3"]').click();
   await page.waitForSelector('.nav-item');
   check('시작 화면이 뜬다', await page.locator('.hero h1').count() === 1);
-  check('초등 길잡이: 교과·창체·행발·점검', (await page.locator('.nav-item .nm').allTextContents()).join(',') === '시작,평가 설정,AI 연결,평가 입력,교과,창체,행발,점검,내보내기');
+  check('초등 길잡이: 교과·창체·행발·점검', (await page.locator('.nav-item .nm').allTextContents()).join(',') === '시작,평가 설정,AI 연결,학생 자료,평가 입력,교과,창체,행발,점검,내보내기');
   check('예시 자료가 채워진다', await page.evaluate(() => SGB.store.state.subjects.length) === 4);
   await shot('01-start');
 
@@ -269,7 +269,7 @@ const check = (name, ok, extra) => { if (!ok) failed += 1; console.log(`${ok ? '
   await page.waitForSelector('.nav-item');
   const mid = await page.evaluate(() => ({ m: SGB.store.state.meta, scale: SGB.store.state.scale.labels.join(''), nav: [...document.querySelectorAll('.nav-item .nm')].map((x) => x.textContent).join(',') }));
   check('중1 입장: 예시 자료는 비우고 A~E 척도', mid.m.school === 'mid' && mid.m.freeSem && mid.scale === 'ABCDE' && !mid.m.demo, JSON.stringify(mid.m));
-  check('중학교 길잡이: 세특·행특', mid.nav === '시작,평가 설정,AI 연결,성취도 입력,세특,창체,행특,점검,내보내기', mid.nav);
+  check('중학교 길잡이: 세특·행특', mid.nav === '시작,평가 설정,AI 연결,학생 자료,성취도 입력,세특,창체,행특,점검,내보내기', mid.nav);
   await shot('40-mid-start');
   await page.evaluate(() => { const s = SGB.store.addSubject('과학'); SGB.store.addItem(s.id, { area: '물질의 구성', element: '원소와 원자 모형 탐구', stds: [{ code: '9과05-01', text: '물질을 구성하는 기본 성분을 원소로 설명할 수 있다.' }] }); SGB.store.state.meta.count = 6; SGB.store.touch(); });
   await go('activity');
@@ -313,7 +313,7 @@ const check = (name, ok, extra) => { if (!ok) failed += 1; console.log(`${ok ? '
   await page.locator('.gate-grade[data-school="high"][data-grade="2"]').click();
   await page.waitForSelector('.nav-item');
   const high = await page.evaluate(() => [...document.querySelectorAll('.nav-item .nm')].map((x) => x.textContent).join(','));
-  check('고등 과목 담당 길잡이: 창체·행특 없음', high === '시작,평가 설정,AI 연결,성취도 입력,세특,점검,내보내기', high);
+  check('고등 과목 담당 길잡이: 창체·행특 없음', high === '시작,평가 설정,AI 연결,학생 자료,성취도 입력,세특,점검,내보내기', high);
   await shot('50-high-start');
   await page.evaluate(() => { const s = SGB.store.addSubject('통합과학'); SGB.store.addItem(s.id, { element: '탐구' }); SGB.store.state.meta.count = 4; SGB.store.setDraft('subj', s.id, 1, { t: '한빛고등학교 축제에서 실험을 발표하고 모의고사 성적이 오름.', src: 'edit' }); SGB.store.touch(); });
   await go('check');

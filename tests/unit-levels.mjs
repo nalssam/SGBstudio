@@ -27,9 +27,9 @@ eq(S.rules.limit('mid', 'subj'), 500, '중 세특 500');
 eq(S.rules.limit('mid', 'free'), 1000, '중 자유학기 1000');
 eq(S.rules.limit('high', 'beh'), 300, '고 행특 300');
 eq(S.rules.limit('high', 'serve'), 50, '봉사 50');
-eq(S.rules.views('mid', 'subject'), ['start', 'assess', 'ai', 'grade', 'subject', 'check', 'export'], '과목 담당 화면');
-eq(S.rules.views('high', 'homeroom'), ['start', 'ai', 'activity', 'behavior', 'check', 'export'], '담임 화면');
-eq(S.rules.views('elem', 'subject').length, 9, '초등은 역할과 관계없이 전체');
+eq(S.rules.views('mid', 'subject'), ['start', 'assess', 'ai', 'data', 'grade', 'subject', 'check', 'export'], '과목 담당 화면');
+eq(S.rules.views('high', 'homeroom'), ['start', 'ai', 'data', 'activity', 'behavior', 'check', 'export'], '담임 화면');
+eq(S.rules.views('elem', 'subject').length, 10, '초등은 역할과 관계없이 전체');
 eq(S.rules.views('elem', 'both').indexOf('ai') === S.rules.views('elem', 'both').indexOf('assess') + 1, true, 'AI 연결은 평가 설정 바로 다음');
 ok(S.rules.isArts('체육') && S.rules.isArts('음악') && !S.rules.isArts('국어'), '체육·예술 판별');
 

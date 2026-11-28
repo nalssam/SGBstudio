@@ -152,4 +152,11 @@ for (const f of ['favicon.svg', 'og.png']) if (existsSync(join(root, 'assets', f
 const kb = (s) => (Buffer.byteLength(s) / 1024).toFixed(0) + 'KB';
 console.log(`dist/app.js ${kb(js)} · app.css ${kb(css)} · artifact.html ${kb(readFileSync(join(dist, 'artifact.html'), 'utf8'))} · canvas ${Object.values(CANVAS).map((f) => kb(readFileSync(join(dist, f), 'utf8'))).join('/')}`);
 // 호스팅(Vercel)에는 아티팩트용 조각을 올리지 않는다
+// 실습용 가상 자료(초6·중3·고1, 가상 학생 20명): dist/practice/*.zip
+{
+  const { createRequire } = await import('node:module');
+  const practice = createRequire(import.meta.url)('./practice.cjs');
+  const made = practice.writeAll(join(dist, 'practice'));
+  console.log('dist/practice ' + made.map((m) => `${m.name} ${Math.round(m.bytes / 1024)}KB`).join(' · '));
+}
 if (process.env.VERCEL) rmSync(join(dist, 'artifact.html'));

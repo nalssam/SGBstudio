@@ -27,7 +27,7 @@
   };
 
   // 성취기준 코드: [4국05-04], [9과10-04], [10공국1-01-01], [12문학01-01]
-  const CODE = /\[\s*(\d{1,2}\s*[가-힣A-Za-zⅠⅡ]{1,6}\s*\d{0,2}\s*[-–—‐‑−－]\s*\d{2}(?:\s*[-–—‐‑−－]\s*\d{2})?)\s*\]/g;
+  const CODE = /\[\s*(\d{1,2}\s*[가-힣A-Za-zⅠⅡ]{1,6}(?:\s*\([가-힣]{1,4}\))?\s*\d{0,2}\s*[-–—‐‑−－]\s*\d{2}(?:\s*[-–—‐‑−－]\s*\d{2})?)\s*\]/g;
   const CODE1 = new RegExp(CODE.source);
   const hasCode = (s) => CODE1.test(String(s || ''));
   const CODE_AT_START = new RegExp('^\\s*' + CODE.source);
