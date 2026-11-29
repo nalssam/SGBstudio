@@ -1031,20 +1031,36 @@
           if (solid[i].tr > 0) flowSpaced += 1;
         }
       }
-      const tables = buildTables(pageSegments(ops, lib.OPS));
-      const loose = [];
-      for (const it of items) {
-        const px = it.x + Math.min(it.w / 2, 3);
-        const py = it.y + it.h * 0.3;
-        const tb = tables.find((t) => px >= t.x0 - 1 && px <= t.x1 + 1 && py <= t.yTop + 1 && py >= t.yBottom - 1);
-        if (!tb) { if (it.str.trim()) loose.push(it); continue; }
-        let r = 0;
-        while (r < tb.R - 1 && py < tb.ys[r + 1]) r += 1;
-        let c = 0;
-        while (c < tb.C - 1 && px > tb.xs[c + 1]) c += 1;
-        tb.cellAt(r, c).items.push(it);
+      const allTables = buildTables(pageSegments(ops, lib.OPS));
+      // 모아 찍기(한 장에 두 쪽): 가로로 긴 종이의 왼쪽 반과 오른쪽 반에 표가 따로 있으면 두 쪽으로 나누어 왼쪽부터 읽는다
+      let parts = [{ tables: allTables, items }];
+      const W = view[2] - view[0];
+      if (W > (view[3] - view[1]) * 1.15 && allTables.length >= 2) {
+        const mid = view[0] + W / 2;
+        const left = allTables.filter((t) => t.x1 <= mid + W * 0.03);
+        const right = allTables.filter((t) => t.x0 >= mid - W * 0.03 && !left.includes(t));
+        if (left.length && right.length && left.length + right.length === allTables.length) {
+          const gx = (Math.max(...left.map((t) => t.x1)) + Math.min(...right.map((t) => t.x0))) / 2;
+          const side = (it) => it.x + Math.min(it.w, 20) / 2 < gx;
+          parts = [{ tables: left, items: items.filter(side) }, { tables: right, items: items.filter((it) => !side(it)) }];
+        }
       }
-      pages.push({ p, tables, loose, items, view });
+      for (const part of parts) {
+        const tables = part.tables;
+        const loose = [];
+        for (const it of part.items) {
+          const px = it.x + Math.min(it.w / 2, 3);
+          const py = it.y + it.h * 0.3;
+          const tb = tables.find((t) => px >= t.x0 - 1 && px <= t.x1 + 1 && py <= t.yTop + 1 && py >= t.yBottom - 1);
+          if (!tb) { if (it.str.trim()) loose.push(it); continue; }
+          let r = 0;
+          while (r < tb.R - 1 && py < tb.ys[r + 1]) r += 1;
+          let c = 0;
+          while (c < tb.C - 1 && px > tb.xs[c + 1]) c += 1;
+          tb.cellAt(r, c).items.push(it);
+        }
+        pages.push({ p, tables, loose, items: part.items, view, half: parts.length > 1 ? parts.indexOf(part) + 1 : 0 });
+      }
       page.cleanup();
     }
     const pageCount = doc.numPages;
