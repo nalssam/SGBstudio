@@ -105,6 +105,59 @@
     ].filter((x) => x != null).join('\n');
   };
 
+  // ── AI 없이 바꿔 쓰기 ────────────────────────────────────────────────
+  // 뜻과 수준은 그대로 두고 문장 차례·이음말·끝맺음·낱말을 바꾼 글들을 차례로 내놓는다(같은 글이 겹칠 때 쓴다)
+  const VERBS = '참여|설명|표현|발표|해결|완성|정리|이해|파악|실천|노력|제시|활용|수행|탐구|조사|관찰|계획|협력|분류|요약|평가|비교|계산|작성|제작|낭독|연주|감상|질문|기록|소개|전달|적용|구별|구분|분석|추론|실행|제안|탐색|실습|연습|도전';
+  const ENDINGS = [
+    (x) => x,
+    (x) => x.replace(new RegExp(`(${VERBS})할 수 있음\\.$`), '$1하는 모습을 보임.').replace(new RegExp(`(${VERBS})함\\.$`), '$1하는 모습을 보임.'),
+    (x) => x.replace(new RegExp(`(${VERBS})할 수 있음\\.$`), '$1할 줄 앎.').replace(new RegExp(`(${VERBS})함\\.$`), '$1해 냄.'),
+    (x) => x.replace(/할 수 있음\.$/, '하는 능력을 갖춤.').replace(new RegExp(`(${VERBS})함\\.$`), '$1하는 태도가 드러남.'),
+  ];
+  const LINKS = ['', '또한 ', '아울러 ', '이와 함께 ', '더불어 '];
+  const WORDS = [['스스로', '자기 힘으로'], ['적극적으로', '능동적으로'], ['꾸준히', '지속적으로'], ['친구들과', '또래 친구들과'], ['다양한', '여러 가지'], ['바탕으로', '토대로'], ['활용하여', '이용하여'], ['활동에서', '활동 중에'], ['과정을', '절차를'], ['차근차근', '하나씩'], ['끝까지', '마지막까지']];
+  const LINKED = /^(또한|아울러|이와 함께|더불어|그리고|특히|한편)\s/;
+  P.variants = (text, max) => {
+    const sens = K.splitSentences(text);
+    const n = sens.length;
+    const out = [];
+    const seen = new Set([norm(text)]);
+    const lim = max || 60;
+    for (let k = 1; k < 400 && out.length < lim; k += 1) {
+      const rot = n > 1 ? k % n : 0;
+      const e = Math.floor(k / Math.max(1, n)) % ENDINGS.length;
+      const l = Math.floor(k / (Math.max(1, n) * ENDINGS.length)) % LINKS.length;
+      const w = k % (WORDS.length + 1);
+      let list = sens.slice(rot).concat(sens.slice(0, rot)).map((x) => x.replace(LINKED, ''));
+      const ei = k % Math.max(1, n);
+      // 도움·부분 수준을 나타내는 문장은 끝맺음을 바꾸면 수준이 달라 보일 수 있어 그대로 둔다
+      list = list.map((x, i) => ((i === ei || e === 3) && !/도움|안내|부분적|기본적|노력|조금씩|대체로|어느 정도|익혀/.test(x) ? ENDINGS[e](K.ensurePeriod(x)) : x));
+      if (n > 1 && LINKS[l]) { const at = 1 + (k % (n - 1 || 1)); if (list[at]) list[at] = LINKS[l] + list[at]; }
+      let t = K.joinSentences(list);
+      if (w < WORDS.length) { const [a, b] = WORDS[w]; if (t.includes(a)) t = t.replace(a, b); else if (t.includes(b)) t = t.replace(b, a); }
+      const key = norm(t);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(t);
+    }
+    return out;
+  };
+  // taken(이미 쓰인 글들)과 가장 덜 닮은 바꿔 쓴 글. 없으면 ''
+  P.localVary = (text, taken) => {
+    let best = '';
+    let bestScore = 2;
+    for (const v of P.variants(text)) {
+      const nv = norm(v);
+      let worst = 0;
+      let dup = false;
+      for (const t of taken) { if (norm(t) === nv) { dup = true; break; } const a = alike(v, t); if (a > worst) worst = a; }
+      if (dup) continue;
+      const score = worst - (norm(v).slice(0, EDGE) !== norm(text).slice(0, EDGE) ? 0.02 : 0); // 첫머리가 달라진 글을 조금 더 친다
+      if (score < bestScore) { bestScore = score; best = v; }
+    }
+    return best;
+  };
+
   // cells를 다듬는다.
   //  others: { 과목 id: [이번에 다듬지 않는 학생들의 글] } — 그 글과도 같은 문장이 나오지 않게 한다
   //  apply(cell, 글): 받은 글을 넣는다(받는 대로 바로 부른다)
