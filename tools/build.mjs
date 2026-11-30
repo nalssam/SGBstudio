@@ -143,6 +143,32 @@ ${esc(js)}
 `);
 }
 
+// Gemini 캔버스용 가벼운 판(약 1KB): 코드가 길면 Gemini가 다시 쓰다가 멈추므로, 본체는 사이트에서 불러오는 짧은 틀만 붙여넣는다
+const HOME = (SITE || 'https://sgbstudio.vercel.app') + '/';
+for (const k of ['elem', 'mid', 'high']) {
+  writeFileSync(join(dist, `gemini-canvas-lite-${k}.html`), `<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>${TITLE}</title>
+${FONT}
+<link rel="stylesheet" href="${HOME}app.css">
+</head>
+<body>
+<div id="app"><p id="sgb-wait" style="padding:32px;font:16px sans-serif">${TITLE}를 불러오는 중입니다…</p></div>
+<script>
+window.SGB_CANVAS = true;
+window.SGB = { base: "${HOME}" };
+setTimeout(function () { var w = document.getElementById("sgb-wait"); if (w) w.textContent = "불러오지 못했습니다. 인터넷 연결을 확인하거나 ${HOME} 에서 '파일로 받기'를 이용해 주세요."; }, 12000);
+</script>
+<script src="${HOME}data/std-${k}.js"></script>
+<script src="${HOME}app.js"></script>
+</body>
+</html>
+`);
+}
+
 cpSync(join(root, 'data'), join(dist, 'data'), { recursive: true, filter: (p) => !/bank2?\.js$/.test(p) });
 mkdirSync(join(dist, 'vendor'), { recursive: true });
 for (const f of ['pdf.min.js', 'pdf.worker.min.js', 'cmaps.js', 'pdfjs-LICENSE.txt', 'cmaps-LICENSE.txt', 'fflate-LICENSE.txt']) cpSync(join(root, 'vendor', f), join(dist, 'vendor', f));

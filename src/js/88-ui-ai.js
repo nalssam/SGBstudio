@@ -151,35 +151,37 @@
       const level = store.state.meta.school;
       const L = S.rules.level(level);
       const canvasUrl = `${S.base || ''}gemini-canvas-${level}.html`;
-      const fetchCanvas = async () => {
-        const res = await root.fetch(canvasUrl);
+      const liteUrl = `${S.base || ''}gemini-canvas-lite-${level}.html`;
+      const fetchText = async (url) => {
+        const res = await root.fetch(url);
         if (!res.ok) throw new Error('not found');
         return res.text();
       };
+      // 긴 코드를 주면 Gemini가 통째로 다시 쓰다가 멈춘다. 사이트에서 본체를 불러오는 짧은 코드와 "그대로 실행" 부탁을 함께 복사한다
+      const ASK = '아래 HTML 코드를 한 글자도 바꾸지 말고 그대로 캔버스에 넣어 미리보기로 실행해 줘. 설명이나 수정은 필요 없어.';
       const copyBtn = U.btn(`캔버스용 코드 복사 (${L.short})`, { kind: 'primary', icon: 'copy', onClick: async (e) => {
         const b = e.currentTarget;
         b.disabled = true;
         try {
-          const text = await fetchCanvas();
-          const ok = await S.copy(text);
-          U.toast(ok ? `복사했습니다. 약 ${Math.round(text.length / 1024).toLocaleString('ko-KR')}KB · Gemini 캔버스의 코드 칸에 붙여넣으세요.` : '복사하지 못했습니다. 아래 "파일로 받기"를 써 보세요.', ok ? '' : 'bad');
+          const text = await fetchText(liteUrl);
+          const ok = await S.copy(ASK + '\n\n```html\n' + text.trim() + '\n```\n');
+          U.toast(ok ? '복사했습니다. Gemini에서 캔버스를 켜고 채팅창에 그대로 붙여넣어 보내세요.' : '복사하지 못했습니다. 아래 "전체 코드 파일"을 써 보세요.', ok ? '' : 'bad');
         } catch (err) { U.toast('코드를 불러오지 못했습니다. 웹사이트 주소로 연 화면에서 눌러 주세요.', 'bad'); }
         b.disabled = false;
       } });
-      const saveBtn = U.btn('파일로 받기', { kind: 'plain', small: true, icon: 'download', onClick: async () => {
-        try { const text = await fetchCanvas(); const r = await S.save(`생기부초안스튜디오-gemini-캔버스-${L.short}.html`, text, 'text/html;charset=utf-8'); if (!r.ok) U.toast('파일을 저장하지 못했습니다.', 'bad'); } catch (err) { U.toast('코드를 불러오지 못했습니다.', 'bad'); }
+      const saveBtn = U.btn('전체 코드 파일', { kind: 'plain', small: true, icon: 'download', onClick: async () => {
+        try { const text = await fetchText(canvasUrl); const r = await S.save(`생기부초안스튜디오-gemini-캔버스-${L.short}.html`, text, 'text/html;charset=utf-8'); if (!r.ok) U.toast('파일을 저장하지 못했습니다.', 'bad'); } catch (err) { U.toast('코드를 불러오지 못했습니다.', 'bad'); }
       } });
       const canvasRoute = S.env.canvas
         ? route('Gemini 캔버스 안에서 실행 중', U.tag('사용 중', 'good'), h('p', null, '지금 Gemini 캔버스에서 열려 있습니다. 내 Google 계정으로 로그인한 상태이고, AI 연결은 캔버스가 대신 해 줍니다. 모델 이름은 되는 것으로 자동으로 맞춥니다.'))
         : route('내 Gemini 캔버스로 가져가서 쓰기', null,
-          h('p', null, '이 도구를 한 파일로 복사해 내 Gemini의 캔버스에 붙여넣으면, 내 Google 계정으로 로그인한 채 쓸 수 있고 AI 연결도 캔버스가 대신 해 줍니다.'),
+          h('p', null, '짧은 코드 한 번만 붙여넣으면 내 Gemini 캔버스에서 이 도구가 열립니다. 내 Google 계정으로 로그인한 채 쓰고, AI 연결도 캔버스가 대신 해 줍니다.'),
           h('div', { class: 'acts' }, copyBtn, U.link('Gemini 열기', A.RELAY.gemini.url, { kind: 'soft' }), saveBtn),
-          h('details', { class: 'small' }, h('summary', { style: { cursor: 'pointer' } }, '붙여넣는 방법'),
-            h('ol', { class: 'steps', style: { 'margin-top': '8px' } },
-              h('li', null, '"Gemini 열기"로 로그인한 뒤, 입력창의 도구에서 ', h('b', null, '캔버스'), '를 고릅니다.'),
-              h('li', null, '"빈 HTML 페이지를 만들어 줘"라고 보냅니다. 캔버스가 열리면 위쪽에서 ', h('b', null, '코드'), ' 보기로 바꿉니다.'),
-              h('li', null, '코드 칸의 내용을 모두 지우고 복사한 코드를 붙여넣은 뒤 ', h('b', null, '미리보기'), '로 돌아옵니다.'))),
-          h('p', { class: 'tiny muted' }, '캔버스가 AI를 대신 불러 주는 방식은 공식 문서에 없는 기능이라 바뀌거나 막힐 수 있고, 코드가 길어 캔버스가 받지 못할 수도 있습니다. 그럴 때는 API 키나 붙여넣기 방식을 쓰세요.'));
+          h('ol', { class: 'steps small', style: { 'margin-top': '8px' } },
+            h('li', null, h('b', null, '캔버스용 코드 복사'), '를 누릅니다(부탁 문장과 짧은 코드가 함께 복사됩니다).'),
+            h('li', null, '"Gemini 열기"로 들어가 입력창의 도구에서 ', h('b', null, '캔버스(Canvas)'), '를 켭니다.'),
+            h('li', null, '채팅창에 ', h('b', null, '그대로 붙여넣고 보내면'), ' 몇 초 뒤 미리보기에 도구가 열립니다.')),
+          h('p', { class: 'tiny muted' }, '예전처럼 긴 코드 전체를 붙여넣으면 Gemini가 코드를 다시 쓰느라 멈출 수 있어 짧은 코드로 바꿨습니다. 짧은 코드는 본체를 이 사이트에서 불러옵니다. 캔버스가 AI를 대신 불러 주는 방식은 공식 문서에 없는 기능이라 바뀌거나 막힐 수 있습니다. 그럴 때는 API 키나 붙여넣기 방식을 쓰세요.'));
       return card(p, 'Google Gemini', sb ? '캔버스 안에서 내 계정으로 씁니다.' : '내 캔버스로 가져가거나, API 키로 연결합니다.', nowTag('gemini'),
         canvasRoute, sb ? null : keyRoute('gemini', { title: 'API 키로 연결', desc: 'Google AI Studio에서 키를 만들어 붙여넣습니다. 무료 한도가 있으며, 한도는 분당·하루당으로 나뉩니다.' }),
         sb ? null : relayRoute('gemini', '또는 내 Gemini 창에 붙여넣기'));

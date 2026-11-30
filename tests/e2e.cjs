@@ -253,7 +253,7 @@ const check = (name, ok, extra) => { if (!ok) failed += 1; console.log(`${ok ? '
   await page.waitForSelector('.ai-panel .ai-card');
   check('AI 연결: 길잡이에서 현재 화면으로 표시된다', (await page.locator('.nav-item[aria-current="page"]').getAttribute('data-v')) === 'ai');
   check('AI 연결 화면: 제미나이·클로드·ChatGPT·OpenCode·OpenRouter 카드', await page.locator('.ai-card').count() >= 5);
-  check('제미나이: 캔버스용 코드 복사 단추와 API 키 받기 링크', await aiCard('Google Gemini').getByText('캔버스용 코드 복사').count() === 1 && (await aiCard('Google Gemini').locator('a[href^="https://aistudio.google.com"]').count()) >= 1);
+  check('제미나이: 캔버스용 코드 복사 단추와 API 키 받기 링크', await aiCard('Google Gemini').locator('button', { hasText: '캔버스용 코드 복사' }).count() === 1 && (await aiCard('Google Gemini').locator('a[href^="https://aistudio.google.com"]').count()) >= 1);
   check('클로드: 로그인·아티팩트 열기·키 받기 링크', (await aiCard('Claude').locator('a[href^="https://claude.ai/artifact"]').count()) === 1 && (await aiCard('Claude').locator('a[href^="https://claude.ai/login"]').count()) >= 1 && (await aiCard('Claude').locator('a[href^="https://platform.claude.com"]').count()) >= 1);
   check('ChatGPT: 열기와 키 받기 링크', (await aiCard('ChatGPT').locator('a[href^="https://chatgpt.com"]').count()) >= 1 && (await aiCard('ChatGPT').locator('a[href^="https://platform.openai.com"]').count()) >= 1);
   check('OpenCode: 실행 명령을 보여 준다', /opencode serve .*--cors/.test(await page.locator('.ai-card .cmd code').first().textContent()));
