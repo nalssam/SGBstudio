@@ -60,11 +60,17 @@
   };
 
   // 행동특성 및 종합의견 초안: 고른 키워드의 문장 + 추가 키워드 + 관찰 메모
+  // 행발 키워드 은행: 유치원은 누리과정 5개 영역 관찰 키워드(유아발달상황)
+  S.behBank = () => {
+    const B = root.SGB_BANK || {};
+    const school = S.store && S.store.state ? S.store.state.meta.school : 'elem';
+    return (school === 'kinder' && B.kinder) || B.beh || { groups: [] };
+  };
   E.behaviorDraft = (no) => {
     const st = S.store.state;
     const b = st.beh[no];
     if (!b) return '';
-    const bank = root.SGB_BANK ? root.SGB_BANK.beh.groups : [];
+    const bank = S.behBank().groups;
     const parts = [];
     for (const g of bank) {
       for (const key of g.keys) {

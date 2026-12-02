@@ -34,6 +34,14 @@
         } });
       }
     }
+    if (views.includes('iep')) {
+      // 특수교육: 개별화교육 화면의 교과·일상생활 활동 영역마다 한 칸
+      for (const a of st.iep.areas) {
+        const key = 'iep:' + a.id;
+        const daily = a.kind === 'daily';
+        cols.push({ id: 'subj:' + key, title: daily ? `일상생활 활동(${a.name})` : a.name, kind: daily ? 'daily' : 'subj', lim: daily ? 'daily' : 'subj', get: (no) => { const d = (drafts.subj[key] || {})[no]; const c = cell([d]); c.text = (d && d.t) || ''; return c; } });
+      }
+    }
     if (views.includes('activity')) {
       const act = (a) => (no) => { const d = (drafts.act[a] || {})[no]; const c = cell([d]); c.text = (d && d.t) || ''; return c; };
       if (m.school === 'elem') {
@@ -51,7 +59,7 @@
       if (store.actAreas().includes('free')) cols.push({ id: 'act:free', title: '자유학기활동', kind: 'free', area: 'free', lim: 'free', get: act('free') });
       if (Object.values(drafts.act.serve || {}).some((d) => d && d.t)) cols.push({ id: 'act:serve', title: '봉사활동 실적 내용', kind: 'serve', area: 'serve', get: act('serve') });
     }
-    if (views.includes('behavior')) cols.push({ id: 'beh', title: '행동특성 및 종합의견', kind: 'beh', get: (no) => { const d = drafts.beh[no]; const c = cell([d]); c.text = (d && d.t) || ''; return c; } });
+    if (views.includes('behavior')) cols.push({ id: 'beh', title: S.rules.level(m.school).behTitle || '행동특성 및 종합의견', kind: 'beh', get: (no) => { const d = drafts.beh[no]; const c = cell([d]); c.text = (d && d.t) || ''; return c; } });
     const rows = store.students().map((no) => ({ no, cells: cols.map((c) => c.get(no)) }));
     return { cols, rows };
   }
@@ -74,7 +82,7 @@
     ]);
   };
   const stamp = () => { const d = new Date(); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`; };
-  const fileBase = () => { const m = store.state.meta; return `생기부초안_${S.rules.level(m.school).short}${m.grade}학년${m.klass ? m.klass + '반' : ''}${m.tag ? '_' + m.tag : ''}_${m.semester}학기_${stamp()}`; };
+  const fileBase = () => { const m = store.state.meta; return `생기부초안_${S.rules.level(m.school).short}${m.school === 'kinder' || m.school === 'special' ? S.rules.gradeText(m) : m.grade + '학년'}${m.klass ? m.klass + '반' : ''}${m.tag ? '_' + m.tag : ''}_${m.semester}학기_${stamp()}`; };
   const saved = (res, what) => {
     if (res.ok) U.toast(what + ' 저장했습니다.');
     else if (res.declined) U.toast('저장을 취소했습니다.');

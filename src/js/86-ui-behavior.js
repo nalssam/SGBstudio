@@ -9,7 +9,7 @@
 
   const behOf = (no) => (store.state.beh[no] = store.state.beh[no] || { keys: [], extra: [], note: '' });
   const hasInput = (no) => { const b = store.state.beh[no]; return !!b && ((b.keys && b.keys.length) || (b.extra && b.extra.length) || (b.note && b.note.trim())); };
-  const growKeys = () => new Set(root.SGB_BANK.beh.groups.find((g) => g.id === 'grow').keys.map((k) => k.k));
+  const growKeys = () => { const g = S.behBank().groups.find((x) => x.id === 'grow'); return new Set(g ? g.keys.map((k) => k.k) : []); };
 
   async function write(nos) {
     if (!U.needAi()) return;
@@ -25,7 +25,7 @@
     const list = Object.keys(input);
     if (!list.length) { U.toast('키워드를 고른 학생이 없습니다.'); return; }
     const ctl = new AbortController();
-    const prog = U.progress('AI로 행동특성 초안을 쓰는 중', () => ctl.abort());
+    const prog = U.progress(store.state.meta.school === 'kinder' ? 'AI로 유아발달상황 초안을 쓰는 중' : 'AI로 행동특성 초안을 쓰는 중', () => ctl.abort());
     let done = 0;
     try {
       const batches = S.ai.chunk(list, Math.max(2, store.state.opts.batch || 4) * S.ai.batchScale()).map((part) => {
@@ -38,7 +38,7 @@
               let t = out && out[no];
               if (typeof t !== 'string' || !t.trim()) continue;
               t = S.ai.cleanOutput(t);
-              if (store.state.opts.semTag) t = `(${store.state.meta.semester}학기) ` + t.replace(/^\(\d학기\)\s*/, '');
+              if (store.state.opts.semTag && store.state.meta.school !== 'kinder') t = `(${store.state.meta.semester}학기) ` + t.replace(/^\(\d학기\)\s*/, '');
               store.setDraft('beh', null, +no, { t, src: 'ai' });
               done += 1;
             }
@@ -59,18 +59,19 @@
       const m = store.state.meta;
       const L = S.rules.level(m.school);
       return { eyebrow: `${L.name} · ${L.behTitle}${store.limit('beh') ? ` · ${store.limit('beh')}자 이내` : ''}`, title: L.behNav,
-        lead: m.school === 'elem' ? '학생의 특성을 키워드로 고르고 관찰한 내용을 적으면 행동특성 및 종합의견 초안이 만들어집니다.' : '300자 이내. 학년 초부터 꾸준히 관찰한 인성·학습 태도·관계의 변화를 키워드와 메모로 남기면 초안이 이어집니다.',
+        lead: m.school === 'kinder' ? '누리과정 5개 영역에서 관찰한 모습을 키워드로 고르고 놀이 장면을 메모하면 유아발달상황 초안이 만들어집니다. 5문장 내외, 유아의 이름은 쓰지 않습니다.' : m.school === 'elem' ? '학생의 특성을 키워드로 고르고 관찰한 내용을 적으면 행동특성 및 종합의견 초안이 만들어집니다.' : '300자 이내. 학년 초부터 꾸준히 관찰한 인성·학습 태도·관계의 변화를 키워드와 메모로 남기면 초안이 이어집니다.',
         acts: [S.library && S.library.count() ? U.btn('내 문장고', { icon: 'layers', onClick: () => S.library.open({ kind: 'beh' }) }) : null, U.btn('전체 학생 AI로 쓰기', { kind: 'primary', icon: 'wand', onClick: () => write(store.students()) })] };
     },
     render(el) {
       const st = store.state;
       const no = st.ui.student;
       const b = behOf(no);
+      const kid = st.meta.school === 'kinder'; // 유치원: 유아발달상황
       const status = (k) => { const d = store.draft('beh', null, k); return d && d.t ? 'done' : hasInput(k) ? 'has' : ''; };
       const pane = h('div', { class: 'stu-pane' });
       const paintPane = () => {
         S.clear(pane);
-        S.add(pane, h('div', { class: 'label' }, '학생 번호'), U.studentGrid({ current: no, status, onPick: (k) => { st.ui.student = k; store.touch(); S.app.refresh(); } }));
+        S.add(pane, h('div', { class: 'label' }, kid ? '유아 번호' : '학생 번호'), U.studentGrid({ current: no, status, onPick: (k) => { st.ui.student = k; store.touch(); S.app.refresh(); } }));
       };
       paintPane();
 
@@ -87,7 +88,7 @@
         paintPane();
       };
 
-      const groups = h('div', { class: 'stack' }, root.SGB_BANK.beh.groups.map((g) => h('div', null, h('div', { class: 'label', style: { 'margin-bottom': '8px' } }, g.name),
+      const groups = h('div', { class: 'stack' }, S.behBank().groups.map((g) => h('div', null, h('div', { class: 'label', style: { 'margin-bottom': '8px' } }, g.name),
         h('div', { class: 'chips' }, g.keys.map((key) => {
           const chip = h('button', { type: 'button', class: 'chip', 'aria-pressed': String(b.keys.includes(key.k)), title: key.s[0], onClick: () => {
             const on = b.keys.includes(key.k);
@@ -114,22 +115,22 @@
       };
       extraInp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addExtra(); } });
       paintExtra();
-      const note = U.autoGrow(h('textarea', { class: 'ta', rows: 2, value: b.note || '', placeholder: '관찰한 모습을 짧게 적어 두세요. 예: 쉬는 시간에 친구들과 보드게임을 자주 함. (이름은 쓰지 않습니다)', 'aria-label': '관찰 메모',
+      const note = U.autoGrow(h('textarea', { class: 'ta', rows: 2, value: b.note || '', placeholder: kid ? '놀이 장면을 짧게 적어 두세요. 예: 블록으로 기찻길을 길게 이어 만들고 손뼘으로 길이를 잼. 이름은 쓰지 않습니다' : '관찰한 모습을 짧게 적어 두세요. 예: 쉬는 시간에 친구들과 보드게임을 자주 함. (이름은 쓰지 않습니다)', 'aria-label': '관찰 메모',
         onInput: () => { b.note = note.value; }, onChange: changed }));
 
       const move = (d) => { const c = st.meta.count; st.ui.student = ((no - 1 + d + c) % c) + 1; store.touch(); S.app.refresh(); };
       el.appendChild(h('div', { class: 'split' }, pane,
         h('div', { class: 'stack' },
           h('div', { class: 'row between' }, h('h2', { style: { 'font-size': '22px' } }, `${no}번`),
-            h('div', { class: 'row tight' }, U.btn('이전 학생', { small: true, onClick: () => move(-1) }), U.btn('다음 학생', { small: true, onClick: () => move(1) }))),
-          h('section', { class: 'card' }, h('div', { class: 'card-head' }, S.tile('heart', 'pink', 34), h('div', null, h('h2', null, '키워드'), h('p', null, '이 학생에게서 지속적으로 관찰한 모습만 고르세요.'))),
+            h('div', { class: 'row tight' }, U.btn(kid ? '이전 유아' : '이전 학생', { small: true, onClick: () => move(-1) }), U.btn(kid ? '다음 유아' : '다음 학생', { small: true, onClick: () => move(1) }))),
+          h('section', { class: 'card' }, h('div', { class: 'card-head' }, S.tile('heart', 'pink', 34), h('div', null, h('h2', null, kid ? '영역별 관찰 키워드' : '키워드'), h('p', null, kid ? '놀이·일상생활·활동에서 꾸준히 관찰한 모습만 고르세요. 영역마다 한두 개면 5문장 내외가 됩니다.' : '이 학생에게서 지속적으로 관찰한 모습만 고르세요.'))),
             groups,
             h('div', { class: 'stack', style: { 'margin-top': '18px' } },
               U.field('추가 키워드', h('div', { class: 'col', style: { gap: '8px' } }, extraBox, h('div', { class: 'row', style: { 'flex-wrap': 'nowrap' } }, h('div', { class: 'grow' }, extraInp), U.btn('추가', { small: true, icon: 'plus', onClick: addExtra })))),
               U.field('관찰 메모', note))),
           h('section', { class: 'card' },
             h('div', { class: 'draft-head', style: { 'margin-bottom': '10px' } }, S.tile('edit', 'gray', 34), h('h3', null, '초안'), h('span', { class: 'grow' }),
-              h('label', { class: 'row tight small muted' }, h('input', { type: 'checkbox', checked: st.opts.semTag, onChange: (e) => { st.opts.semTag = e.target.checked; store.touch(); const d = store.draft('beh', null, no); if (!d || !d.t || d.src === 'rule' || d.src === 'vary') editor.setText(E.behaviorDraft(no), 'rule'); } }), `(${st.meta.semester}학기) 표기`),
+              kid ? null : h('label', { class: 'row tight small muted' }, h('input', { type: 'checkbox', checked: st.opts.semTag, onChange: (e) => { st.opts.semTag = e.target.checked; store.touch(); const d = store.draft('beh', null, no); if (!d || !d.t || d.src === 'rule' || d.src === 'vary') editor.setText(E.behaviorDraft(no), 'rule'); } }), `(${st.meta.semester}학기) 표기`),
               U.btn('키워드로 다시 만들기', { small: true, icon: 'refresh', onClick: () => { editor.setText(E.behaviorDraft(no), 'rule'); S.clear(hint); } }),
               U.btn('AI로 쓰기', { small: true, kind: 'soft', icon: 'wand', onClick: () => write([no]) })),
             hint, editor),

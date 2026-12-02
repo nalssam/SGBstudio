@@ -17,7 +17,7 @@
   //  cells: 똑같은 글이거나 같은 문장이 든 칸 수 · near: 70% 이상 닮은 두 학생의 수(똑같은 글끼리도 센다)
   S.audit = () => {
     const t = S.buildExportTable();
-    const where = { subj: 'subject', act: 'act', serve: 'act', beh: 'beh', free: 'act' };
+    const where = { subj: 'subject', act: 'act', serve: 'act', beh: 'beh', free: 'act', daily: 'act' };
     const issues = [];
     const cols = [];
     let filled = 0;

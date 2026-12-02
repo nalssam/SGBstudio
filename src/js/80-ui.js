@@ -18,6 +18,8 @@
     behavior: { name: '행발', sub: '행동특성 및 종합의견', icon: 'heart', tone: 'pink' },
     check: { name: '점검', sub: '글자 수·금지어·유사도', icon: 'shield', tone: 'teal' },
     export: { name: '내보내기', sub: '표·엑셀·나이스 옮기기', icon: 'share', tone: 'gray' },
+    kstart: { name: '시작', sub: '우리 반 설정', icon: 'home', tone: 'blue' },
+    iep: { name: '개별화교육', sub: 'IEP 목표·평가 → 생기부', icon: 'list', tone: 'indigo' },
   };
   U.views = () => {
     const m = S.store.state.meta;
@@ -30,7 +32,8 @@
       if (id === 'grade' && m.school !== 'elem') { v.name = '성취도 입력'; v.sub = '평가 결과로 수준 정하기'; }
       if (id === 'subject') { v.name = L.subjNav; v.sub = L.subjSub; }
       if (id === 'activity') v.sub = m.school === 'elem' ? '자율·자치·동아리(통합)·진로' : m.freeSem ? '영역별 500자 · 자유학기' : '자율·자치·동아리·진로 500자';
-      if (id === 'behavior') { v.name = L.behNav; v.sub = m.school === 'elem' ? '행동특성 및 종합의견' : '행동특성 및 종합의견 300자'; }
+      if (id === 'behavior') { v.name = L.behNav; v.sub = m.school === 'kinder' ? '유아발달상황 500자' : m.school === 'elem' || (m.school === 'special' && m.course === 'elem') ? '행동특성 및 종합의견' : '행동특성 및 종합의견 300자'; }
+      if (id === 'kstart') v.sub = m.school === 'kinder' ? '원아 수·학급연령' : '과정·학생 수';
       return v;
     });
   };
@@ -228,7 +231,7 @@
     appEl.dataset.level = m.school;
     doc.body.dataset.level = m.school;
     S.clear(levelBtn);
-    S.add(levelBtn, S.tile(L.icon, L.tone, 30), h('span', { class: 'grow' }, h('b', null, `${L.name} ${m.grade}학년${m.klass ? ' ' + m.klass + '반' : ''}`),
+    S.add(levelBtn, S.tile(L.icon, L.tone, 30), h('span', { class: 'grow' }, h('b', null, `${L.name} ${S.rules.gradeText(m)}${m.klass ? ' ' + m.klass + '반' : ''}`),
       h('small', null, (m.tag ? m.tag + ' · ' : '') + (L.roles ? S.rules.ROLES.find((r) => r.id === m.role).name : '담임') + (m.freeSem ? ' · 자유학기' : ''))), S.icon('swap', 16));
   };
   app.paintNav = paintNav;
@@ -269,8 +272,10 @@
   app.show = (id) => {
     // 학교급을 고르기 전에는 입장 화면만 보인다
     if (!S.store.state.meta.level) id = 'gate';
-    else if (id === 'gate') { if (!app.gateOpen) id = 'start'; }
-    else if (!S.rules.views(S.store.state.meta.school, S.store.state.meta.role).includes(id)) id = 'start';
+    else {
+      const list = S.rules.views(S.store.state.meta.school, S.store.state.meta.role);
+      if (id === 'gate') { if (!app.gateOpen) id = list[0]; } else if (!list.includes(id)) id = list[0]; // 그 학교급에 없는 화면이면 첫 화면으로
+    }
     app.view = id;
     appEl.classList.toggle('gated', id === 'gate');
     paintNav();

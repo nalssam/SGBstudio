@@ -698,3 +698,27 @@ button.nchip:hover { border-color: var(--ink-3); }
 .neis-direct .linkish { border: 0; background: none; padding: 0; color: var(--accent, #0071e3); font: inherit; cursor: pointer; text-decoration: underline; }
 .neis-ahk { border-top: 1px solid var(--line-2); padding-top: 12px; }
 .neis-ahk > summary { cursor: pointer; font-size: 14px; }
+
+/* ── 유치원·특수교육 ─────────────────────────────────── */
+.app[data-level="kinder"], body[data-level="kinder"] .modal, .gate-card[data-level="kinder"] { --lvl: #e8730c; --lvl-soft: #fdf0e3; --lvl-ink: #b85500; }
+.app[data-level="special"], body[data-level="special"] .modal, .gate-card[data-level="special"] { --lvl: #0f9b8e; --lvl-soft: #e0f4f2; --lvl-ink: #0a776d; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .app[data-level="kinder"], :root:not([data-theme="light"]) .gate-card[data-level="kinder"] { --lvl-soft: rgba(255, 159, 10, .18); --lvl-ink: #ffb35c; }
+  :root:not([data-theme="light"]) .app[data-level="special"], :root:not([data-theme="light"]) .gate-card[data-level="special"] { --lvl-soft: rgba(48, 200, 190, .18); --lvl-ink: #5fdcd0; }
+}
+:root[data-theme="dark"] .app[data-level="kinder"], :root[data-theme="dark"] .gate-card[data-level="kinder"] { --lvl-soft: rgba(255, 159, 10, .18); --lvl-ink: #ffb35c; }
+:root[data-theme="dark"] .app[data-level="special"], :root[data-theme="dark"] .gate-card[data-level="special"] { --lvl-soft: rgba(48, 200, 190, .18); --lvl-ink: #5fdcd0; }
+.gate-more { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 1100px) { .gate-more { grid-template-columns: minmax(0, 1fr); } .gate-more .gate-card { max-width: 640px; width: 100%; justify-self: center; } }
+.gate-courses { display: grid; gap: 8px; }
+.gate-course { display: grid; grid-template-columns: 2.6em minmax(0, 1fr); align-items: center; gap: 8px; }
+.gate-course .gate-grades { flex-wrap: wrap; }
+.bullets { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 14px; line-height: 1.6; }
+.iep-goal { border: 1px solid var(--line-2); border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; }
+.iep-n { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--lvl-soft); color: var(--lvl-ink); font-size: 12px; font-weight: 700; display: inline-grid; place-items: center; margin-top: 8px; }
+.iep-lv { overflow-x: auto; }
+.iep-notice { margin: 0; white-space: pre-wrap; font: 13.5px/1.7 inherit; font-family: inherit; background: var(--fill); border-radius: 12px; padding: 12px 14px; color: var(--ink-2); max-height: 360px; overflow: auto; }
+.iep-tabs { flex-wrap: wrap; }
+.iep-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); margin-left: 6px; vertical-align: middle; }
+.iep-dot.done { background: var(--lvl); }
+.gate-course { grid-template-columns: 4.2em minmax(0, 1fr); }

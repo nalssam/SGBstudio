@@ -329,6 +329,8 @@
     const lvl = school || (S.store && S.store.state ? S.store.state.meta.school : 'elem');
     let sets = where === 'subject' ? LINT.concat(LINT_SUBJECT) : LINT;
     if (lvl === 'high' && S.rules) sets = sets.concat(S.rules.FORBID_HIGH);
+    if (lvl === 'kinder' && S.rules) sets = sets.concat(S.rules.FORBID_KINDER);
+    if (lvl === 'special' && S.rules) sets = sets.concat(S.rules.FORBID_SPECIAL);
     for (const [re, msg] of sets) {
       const m = re.exec(t);
       if (m) out.push({ kind: 'rule', word: m[0].trim(), msg });

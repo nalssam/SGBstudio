@@ -5,8 +5,9 @@
   const R = S.rubric;
   const KEY = 'sgb.state.v1';
 
-  const SCHOOLS = { elem: '초등학교', mid: '중학교', high: '고등학교' };
-  const GRADES = { elem: [1, 2, 3, 4, 5, 6], mid: [1, 2, 3], high: [1, 2, 3] };
+  const SCHOOLS = { elem: '초등학교', mid: '중학교', high: '고등학교', kinder: '유치원', special: '특수교육' };
+  // 유치원은 학급연령(만 3·4·5세), 특수교육은 과정마다 학년(meta.course)
+  const GRADES = { elem: [1, 2, 3, 4, 5, 6], mid: [1, 2, 3], high: [1, 2, 3], kinder: [3, 4, 5], special: [1, 2, 3, 4, 5, 6] };
   const ACT_AREAS = ['auto', 'club', 'career', 'serve', 'free']; // free: 중학교 1학년 자유학기활동
   const WS_KEY = 'sgb.ws.v1'; // 반(작업 공간) 목록
 
@@ -16,7 +17,8 @@
       v: 1,
       // level: 입장 화면에서 학교급을 골랐는가 · role: 중·고 담당 역할 · freeSem: 중1 자유학기 · ws: 작업 공간 번호 · tag: 반 이름 옆 꼬리표(예: 국어)
       // aiAsked: AI 연결 단계를 한 번 보았는가(건너뛰어도 다시 묻지 않는다)
-      meta: { school: 'elem', grade: 3, klass: '1', semester: 1, count: 25, demo: false, started: false, level: false, role: 'both', freeSem: false, ws: S.uid('w'), tag: '', aiAsked: false },
+      // course: 특수교육의 과정(elem·mid·high)
+      meta: { school: 'elem', grade: 3, klass: '1', semester: 1, count: 25, demo: false, started: false, level: false, role: 'both', freeSem: false, ws: S.uid('w'), tag: '', aiAsked: false, course: 'elem' },
       scale: { preset: p.id, labels: p.labels.slice(), tones: p.tones.slice() },
       subjects: [],
       grades: {},
@@ -26,6 +28,8 @@
       custom: { act: { auto: [], club: [], career: [], serve: [], free: [] } },
       subjNotes: {}, // 세특 관찰 메모: {과목id: {번호: 글}}
       evidence: {}, // 학생 자료에서 가져온 근거 글(AI가 참고): {'s:과목id'|'beh'|'act:영역': {번호: [{ from, t }]}}
+      // 개별화교육계획(특수교육): areas 교과·일상생활 활동 영역 · stu {번호: {영역id: { goals: [{ t 목표, r 수행 정도, note }], note }}}
+      iep: { areas: [], stu: {} },
       // fill: 평가하지 않은 항목을 어떤 단계로 쓸지('auto' 기본 단계 · 'none' 쓰지 않음 · 단계 번호)
       opts: { length: 'all', prefix: 'colon', semTag: false, batch: 4, fill: 'auto' },
       ui: { subject: null, student: 1, gradeMode: 'item', actArea: 'auto', subjView: 'student' },
@@ -57,6 +61,9 @@
       st.custom.act[a] = st.custom.act[a] || [];
     }
     for (const k of ['grades', 'notes', 'beh', 'evidence', 'subjNotes']) st[k] = st[k] && typeof st[k] === 'object' ? st[k] : {};
+    st.iep = Object.assign({ areas: [], stu: {} }, raw && raw.iep);
+    if (!Array.isArray(st.iep.areas)) st.iep.areas = [];
+    if (!st.iep.stu || typeof st.iep.stu !== 'object') st.iep.stu = {};
     st.drafts.subj = st.drafts.subj || {};
     st.drafts.beh = st.drafts.beh || {};
     st.subjects = Array.isArray(st.subjects) ? st.subjects : [];
@@ -84,7 +91,7 @@
   // ── 작업 공간(반) ───────────────────────────────────────────────────
   // 중·고 과목 선생님은 여러 반의 세특을 씁니다. 지금 반은 KEY에, 다른 반은 'sgb.ws.<번호>'에 둡니다.
   const readIndex = () => { try { const v = JSON.parse(S.ls.get(WS_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
-  const entryOf = (st) => ({ id: st.meta.ws, school: st.meta.school, grade: st.meta.grade, klass: st.meta.klass, semester: st.meta.semester, tag: st.meta.tag || '', count: st.meta.count, updated: Date.now() });
+  const entryOf = (st) => ({ id: st.meta.ws, school: st.meta.school, grade: st.meta.grade, klass: st.meta.klass, semester: st.meta.semester, tag: st.meta.tag || '', count: st.meta.count, course: st.meta.course, updated: Date.now() });
   function touchIndex() {
     const st = store.state;
     if (!st.meta.level || st.meta.demo) return;
@@ -94,7 +101,9 @@
     if (i >= 0) list[i] = e; else list.push(e);
     S.ls.set(WS_KEY, JSON.stringify(list));
   }
-  store.wsLabel = (e) => `${SCHOOLS[e.school].replace('학교', '')} ${e.grade}-${e.klass || '?'}${e.tag ? ' ' + e.tag : ''}`;
+  store.wsLabel = (e) => (e.school === 'kinder' || e.school === 'special'
+    ? `${SCHOOLS[e.school]} ${S.rules.gradeText(e)} ${e.klass || '?'}반${e.tag ? ' ' + e.tag : ''}`
+    : `${(SCHOOLS[e.school] || '').replace('학교', '')} ${e.grade}-${e.klass || '?'}${e.tag ? ' ' + e.tag : ''}`);
   // 자료가 남아 있는 반만(지금 반 또는 보관된 반)
   store.workspaces = () => readIndex().filter((e) => e.id === store.state.meta.ws || S.ls.get('sgb.ws.' + e.id));
   const stash = () => {
@@ -148,7 +157,7 @@
     write();
   };
   // 입장 화면에서 학교급·학년을 골랐을 때
-  store.enter = ({ school, grade, role, freeSem }) => {
+  store.enter = ({ school, grade, role, freeSem, course }) => {
     const old = store.state;
     const keepDemo = old.meta.demo && school === 'elem' && +grade === 3;
     if (old.meta.demo && !keepDemo) store.state = blank();
@@ -161,6 +170,7 @@
     }
     const m = store.state.meta;
     Object.assign(m, { school, grade: +grade, level: true, started: true });
+    if (school === 'special') m.course = course || m.course || 'elem';
     m.role = S.rules.level(school).roles ? role || m.role || 'both' : 'both';
     m.freeSem = school === 'mid' && +grade === 1 ? (freeSem == null ? !!m.freeSem : !!freeSem) : false;
     if (!store.state.subjects.length) { // 새로 시작하는 반은 학교급에 맞는 척도로
@@ -171,7 +181,7 @@
   };
   store.level = () => S.rules.level(store.state.meta.school);
   // 행발 키워드 은행의 낱말들
-  store.behKeys = () => (root.SGB_BANK && root.SGB_BANK.beh ? root.SGB_BANK.beh.groups.flatMap((g) => g.keys.map((k) => k.k)) : []);
+  store.behKeys = () => (S.behBank ? S.behBank().groups.flatMap((g) => g.keys.map((k) => k.k)) : []);
   // 이 반에서 쓰는 창체 영역
   store.actAreas = () => {
     const m = store.state.meta;
@@ -196,7 +206,7 @@
   store.schoolLabel = () => SCHOOLS[store.state.meta.school];
   store.classLabel = () => {
     const m = store.state.meta;
-    return `${SCHOOLS[m.school]} ${m.grade}학년 ${m.klass ? m.klass + '반' : ''}${m.tag ? ' ' + m.tag : ''} · ${m.semester}학기`.replace(/\s+/g, ' ');
+    return `${SCHOOLS[m.school]} ${S.rules.gradeText(m)} ${m.klass ? m.klass + '반' : ''}${m.tag ? ' ' + m.tag : ''} · ${m.semester}학기`.replace(/\s+/g, ' ');
   };
   store.levelOf = (itemId, no) => {
     const g = store.state.grades[itemId];
@@ -221,7 +231,12 @@
     return (m.school === 'mid' || m.school === 'high') && +m.grade === 3;
   };
   // 영역별 글자 수 한도(2026 학교생활기록부 기재요령). 초등은 한도 없음.
-  store.limit = (kind) => S.rules.limit(store.state.meta.school, kind);
+  store.limit = (kind) => {
+    const m = store.state.meta;
+    if (m.school === 'special') return kind === 'daily' ? 0 : S.rules.limit(m.course || 'elem', kind === 'iep' ? 'subj' : kind); // 과정의 글자 수 한도를 따른다
+    return S.rules.limit(m.school, kind);
+  };
+  store.gradeText = () => S.rules.gradeText(store.state.meta);
 
   // ── 변경 ────────────────────────────────────────────────────────────
   store.addSubject = (name) => {

@@ -33,6 +33,7 @@ const js = [
   '/* fflate (MIT) — https://github.com/101arrowz/fflate */\n' + read('vendor/fflate.min.js'),
   read('data/bank.js'),
   read('data/bank2.js'),
+  read('data/bank3.js'),
   artJs(),
   ...jsFiles.map((f) => `/* ── ${f} ── */\n` + read('src/js/' + f).replace(/S\.version = '[^']*';/, `S.version = '${VERSION}';`)),
 ].join('\n;\n');
@@ -170,7 +171,7 @@ setTimeout(function () { var w = document.getElementById("sgb-wait"); if (w) w.t
 `);
 }
 
-cpSync(join(root, 'data'), join(dist, 'data'), { recursive: true, filter: (p) => !/bank2?\.js$/.test(p) });
+cpSync(join(root, 'data'), join(dist, 'data'), { recursive: true, filter: (p) => !/bank[23]?\.js$/.test(p) });
 mkdirSync(join(dist, 'vendor'), { recursive: true });
 for (const f of ['pdf.min.js', 'pdf.worker.min.js', 'cmaps.js', 'pdfjs-LICENSE.txt', 'cmaps-LICENSE.txt', 'fflate-LICENSE.txt']) cpSync(join(root, 'vendor', f), join(dist, 'vendor', f));
 

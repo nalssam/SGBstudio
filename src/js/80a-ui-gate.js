@@ -7,13 +7,13 @@
   const store = S.store;
   const RU = S.rules;
 
-  const enter = (school, grade, role, freeSem) => {
-    store.enter({ school, grade, role, freeSem });
+  const enter = (school, grade, role, freeSem, course) => {
+    store.enter({ school, grade, role, freeSem, course });
     S.app.gateOpen = false;
-    S.data.load(school).catch(() => {});
+    if (RU.level(school).kinder) { /* 유치원은 성취기준 자료가 없다 */ } else S.data.load(school === 'special' ? store.state.meta.course : school).catch(() => {});
     const m = store.state.meta;
-    S.app.go(m.role === 'homeroom' ? 'activity' : 'start');
-    U.toast(`${RU.level(school).name} ${grade}학년으로 시작합니다.`);
+    S.app.go(m.role === 'homeroom' ? 'activity' : RU.views(school, m.role)[0]);
+    U.toast(`${RU.level(school).name} ${RU.gradeText(m)}${school === 'kinder' ? '으로' : '(으)로'} 시작합니다.`);
   };
 
   function levelCard(L) {
@@ -24,15 +24,19 @@
       U.seg(RU.ROLES.map((r) => ({ value: r.id, label: r.name })), role, (v) => { role = v; }, '맡은 일')) : null;
     const freeBox = L.id === 'mid' ? h('label', { class: 'gate-free' }, h('input', { type: 'checkbox', checked: free, onChange: (e) => { free = e.target.checked; } }),
       h('span', null, h('b', null, '1학년 자유학기 '), '전 과목 세특 · 자유학기활동 1,000자')) : null;
-    const grades = h('div', { class: 'gate-grades', role: 'group', 'aria-label': L.name + ' 학년' },
-      store.GRADES[L.id].map((g) => h('button', { type: 'button', class: 'gate-grade', dataset: { school: L.id, grade: String(g) }, onClick: () => enter(L.id, g, role, free) }, h('b', null, String(g)), '학년')));
+    const gbtn = (g, course, unit) => h('button', { type: 'button', class: 'gate-grade', dataset: { school: L.id, grade: String(g), course: course || '' }, onClick: () => enter(L.id, g, role, free, course) }, h('b', null, String(g)), unit);
+    const grades = L.special
+      ? h('div', { class: 'gate-courses' }, RU.COURSES.map((c) => h('div', { class: 'gate-course' }, h('span', { class: 'tiny muted' }, c.name.replace(' 과정', '')),
+        h('div', { class: 'gate-grades', role: 'group', 'aria-label': c.name + ' 학년' }, c.grades.map((g) => gbtn(g, c.id, '학년'))))))
+      : h('div', { class: 'gate-grades', role: 'group', 'aria-label': L.name + (L.kinder ? ' 학급연령' : ' 학년') },
+        store.GRADES[L.id].map((g) => (L.kinder ? h('button', { type: 'button', class: 'gate-grade', dataset: { school: L.id, grade: String(g) }, onClick: () => enter(L.id, g, role, free) }, '만 ', h('b', null, String(g)), '세') : gbtn(g, null, '학년'))));
     const art = root.SGB_ART && root.SGB_ART[L.id];
     const card = h('section', { class: 'gate-card', dataset: { level: L.id } },
       art ? h('div', { class: 'gate-art', 'aria-hidden': 'true' }, h('img', { src: art, alt: '' })) : null,
       h('div', { class: 'gate-top' }, S.tile(L.icon, L.tone, 52), h('div', null, h('h2', null, L.name), h('p', null, L.tagline))),
       h('ol', { class: 'gate-flow' }, L.flow.map((f) => h('li', null, f))),
       h('ul', { class: 'gate-points' }, L.points.map((p) => h('li', null, S.icon('check', 14), h('span', null, p)))),
-      h('div', { class: 'gate-pick' }, roleSeg, freeBox, h('div', { class: 'gate-row' }, h('span', { class: 'label' }, '학년을 골라 시작'), grades)));
+      h('div', { class: 'gate-pick' }, roleSeg, freeBox, h('div', { class: 'gate-row' }, h('span', { class: 'label' }, L.kinder ? '학급연령을 골라 시작' : L.special ? '과정과 학년을 골라 시작' : '학년을 골라 시작'), grades)));
     tilt(card);
     return card;
   }
@@ -92,7 +96,8 @@
           h('h1', null, '어느 학교의 생활기록부를 쓰시나요?'),
           S.svg('<svg class="draw-line" viewBox="0 0 220 14" aria-hidden="true"><path d="M4 9 C 50 2, 90 13, 130 7 S 196 3, 216 8"/></svg>'),
           h('p', null, '학교급마다 항목 이름, 글자 수, 쓰는 순서가 다릅니다. 고르신 학교급에 맞춰 화면과 점검 규칙이 바뀝니다.')),
-        h('div', { class: 'gate-main' }, h('div', { class: 'gate-grid' }, ['elem', 'mid', 'high'].map((k) => levelCard(RU.level(k)))), prepPanel()),
+        h('div', { class: 'gate-main' }, h('div', { class: 'stack' }, h('div', { class: 'gate-grid' }, ['elem', 'mid', 'high'].map((k) => levelCard(RU.level(k)))),
+          h('div', { class: 'gate-more' }, ['kinder', 'special'].map((k) => levelCard(RU.level(k))))), prepPanel()),
         resume,
         h('div', { class: 'gate-foot' },
           h('span', null, S.icon('lock', 14), '로그인 없음 · 학생 이름 없이 번호로만 · 자료는 이 브라우저에만'),

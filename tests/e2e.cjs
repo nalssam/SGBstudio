@@ -26,7 +26,7 @@ const check = (name, ok, extra) => { if (!ok) failed += 1; console.log(`${ok ? '
 
   await page.goto(base);
   await page.waitForSelector('.gate-card');
-  check('입장 화면: 초·중·고 세 갈래', await page.locator('.gate-card').count() === 3);
+  check('입장 화면: 초·중·고 세 갈래와 유치원·특수교육', await page.locator('.gate-grid .gate-card').count() === 3 && await page.locator('.gate-more .gate-card').count() === 2);
   check('입장 화면에는 길잡이가 없다', !(await page.locator('.side').isVisible()));
   await shot('00-gate');
   await page.locator('.gate-grade[data-school="elem"][data-grade="3"]').click();
