@@ -114,9 +114,27 @@
   };
   U.fail = (e) => {
     if (e && e.aborted) { U.toast('작업을 멈췄습니다.'); return; }
-    U.toast((e && e.message) || '문제가 생겼습니다.', 'bad');
     if (e && e.detail && root.console) root.console.warn('[AI]', e.status || '', e.detail);
+    // 할 일이 따로 있는 문제(크레딧, 한도, 키)는 잠깐 뜨는 알림 대신 읽고 누를 수 있는 창으로 보인다
+    if (e && e.hint) { U.aiTrouble(e); return; }
+    U.toast((e && e.message) || '문제가 생겼습니다.', 'bad');
   };
+  // AI 오류를 이유, 할 일, 바로 가기와 함께 보인다
+  U.trouble = (e) => h('div', { class: 'trouble' },
+    h('b', { class: 'trouble-msg' }, e.message),
+    e.hint ? h('p', null, e.hint) : null,
+    e.links && e.links.length ? h('div', { class: 'acts' }, e.links.map((l) => U.link(l.label, l.url, { small: true }))) : null,
+    e.detail ? h('details', { class: 'tiny' }, h('summary', null, '서비스가 보낸 설명 보기'), h('code', { class: 'trouble-raw' }, [e.status, e.code, e.detail].filter(Boolean).join(' · '))) : null);
+  U.aiTrouble = (e) => {
+    const m = U.modal({
+      title: 'AI가 멈췄습니다', icon: 'alert', tone: 'orange', lead: S.ai.label() || '',
+      body: [U.trouble(e), e.stat && e.stat.done ? U.notice('', 'info', `그때까지 받은 글 ${e.stat.done}개는 그대로 들어가 있습니다.`) : null],
+      foot: [S.app.view === 'ai' ? null : U.btn('AI 연결 열기', { icon: 'wand', onClick: () => { m.close(); S.app.go('ai'); } }), h('span', { class: 'grow' }), U.btn('닫기', { kind: 'primary', onClick: () => m.close() })],
+    });
+    return m;
+  };
+  // 진행 창에 기다리는 까닭을 알린다
+  U.waitNote = (prog) => (sec, e) => prog.note(e && e.kind === 'busy' ? `AI 서비스가 바빠 ${sec}초 뒤에 다시 보냅니다.` : `요청 한도에 걸려 ${sec}초 기다립니다. 창을 닫지 말고 기다려 주세요.`);
 
   // ── 창 ─────────────────────────────────────────────────────────────
   U.modal = ({ title, lead, body, foot, wide, icon, tone, onClose }) => {
@@ -276,9 +294,11 @@
   app.paintAi = () => {
     if (!aiBtn) return;
     const on = S.ai.connected();
+    const bad = on ? S.ai.trouble() : null;
     aiBtn.classList.toggle('on', on);
+    aiBtn.classList.toggle('warn', !!bad);
     aiBtn.querySelector('.t').textContent = on ? S.ai.label() : 'AI 연결';
-    aiBtn.title = on ? 'AI 연결됨: ' + S.ai.label() : 'AI를 연결하면 문장을 다듬을 수 있습니다';
+    aiBtn.title = bad ? 'AI 연결에 문제가 있습니다: ' + bad.message : on ? 'AI 연결됨: ' + S.ai.label() : 'AI를 연결하면 문장을 다듬을 수 있습니다';
     if (navEl && S.store.state.meta.level) { paintNav(); markCurrent(); } // 길잡이의 'AI 연결' 줄에 지금 연결을 보인다
   };
 
@@ -291,6 +311,7 @@
   // 한도에 걸려 다른 연결로 넘어갈 때 알린다
   S.ai.onSwitch = (e) => {
     const name = (id) => { const p = S.ai.provider(id); return p ? p.name.replace(/ \(.*\)$/, '') : id; };
-    U.toast(`${name(e.from)}이(가) 한도에 걸려 ${name(e.to)}(으)로 이어서 합니다.`);
+    const why = e.kind === 'billing' ? '크레딧이 없어' : e.kind === 'auth' || e.kind === 'model' || e.kind === 'tier' ? '쓸 수 없어' : e.kind === 'busy' ? '응답하지 않아' : '한도에 걸려';
+    U.toast(`${name(e.from)}이(가) ${why} ${name(e.to)}(으)로 이어서 합니다.`);
   };
 })(typeof window !== 'undefined' ? window : globalThis);

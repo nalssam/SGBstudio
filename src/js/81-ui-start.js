@@ -227,7 +227,7 @@
         for (const d of res.docs) chunks.push(...S.parse.chunkText(S.parse.toText(d.blocks))); // 쪽이 바뀌는 자리에서 나눈다
         if (chunks.length > MAX_CHUNKS) U.toast(`문서가 길어 앞쪽 ${MAX_CHUNKS}조각까지만 읽습니다.`);
         const batches = chunks.slice(0, MAX_CHUNKS).map((t) => ({ prompt: S.ai.prompts.plan(t), maxTokens: 8000 }));
-        const outs = await S.ai.runBatches(batches, { signal: ctl.signal, onProgress: (i, n) => prog.set(i, n), onWait: (s) => prog.note(`요청 한도에 걸려 ${s}초 기다립니다.`) });
+        const outs = await S.ai.runBatches(batches, { signal: ctl.signal, onProgress: (i, n) => prog.set(i, n), onWait: U.waitNote(prog) });
         for (const o of outs) mergePlan(merged, S.ai.planFromJson(o, S.data.lookup), null);
         prog.close();
         m.close();
@@ -342,7 +342,7 @@
         homeroom ? null : aiCard(),
         U.notice('warn', 'shield', h('b', null, '2026 학교생활기록부 기재요령 '), 'AI로 만든 글을 서술형 항목에 그대로 입력하면 안 됩니다. 윤문에 AI의 도움을 받았다면 입력하기 전에 학생의 실제 수행과 맞는지, 기재 유의사항을 지켰는지 반드시 확인해야 합니다.'),
         h('p', { class: 'tiny muted', style: { 'text-align': 'center' } },
-          '교육부·나이스(NEIS)와 관계없는 비공식 도구이며, 소스는 MIT 라이선스입니다. 성취기준은 교육부 고시 제2022-33호 「초·중등학교 교육과정」의 원문이며, 구조화 자료는 k-curriculum-2022(CC BY 4.0)를 썼습니다. 기본 기준 문장은 성취기준을 바탕으로 자동으로 만든 것으로 공식 성취수준 자료가 아닙니다.')));
+          '교육부·나이스(NEIS)와 관계없는 비공식 도구이며, 소스는 MIT 라이선스입니다. 성취기준은 교육부 고시 제2022-33호 「초·중등학교 교육과정」의 원문이며, 구조화 자료는 k-curriculum-2022(CC BY 4.0)를 썼습니다. 기본 기준 문장은 성취기준을 바탕으로 자동으로 만든 것으로 공식 성취수준 자료가 아닙니다.', h('span', { class: 'ver' }, ' · v' + S.version))));
     },
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -153,8 +153,9 @@
     U.toast(msg);
     S.app.refresh();
     if (ai && S.ai.connected()) {
-      if (views.includes('subject') && S.polishSubjects && p.subj) await S.polishSubjects(nos);
-      if (views.includes('behavior') && S.writeBehavior) await S.writeBehavior(nos, { quiet: true });
+      // 교과에서 AI가 멈췄으면(크레딧·한도 등) 같은 까닭으로 또 멈출 행발은 시작하지 않는다
+      const went = views.includes('subject') && S.polishSubjects && p.subj ? await S.polishSubjects(nos) : true;
+      if (went !== false && views.includes('behavior') && S.writeBehavior) await S.writeBehavior(nos, { quiet: true });
     }
     return { subj, beh, act };
   };

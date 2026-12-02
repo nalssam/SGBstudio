@@ -163,7 +163,7 @@
           store.touch();
         },
       }));
-      await S.ai.runBatches(batches, { signal: ctl.signal, onProgress: (i, n) => prog.set(i, n), onWait: (s) => prog.note(`요청 한도에 걸려 ${s}초 기다립니다.`) });
+      await S.ai.runBatches(batches, { signal: ctl.signal, onProgress: (i, n) => prog.set(i, n), onWait: U.waitNote(prog) });
       prog.close();
       U.toast('기준 문장을 새로 썼습니다. 내용을 확인해 주세요.');
       S.app.refresh();

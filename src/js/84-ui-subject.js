@@ -82,8 +82,9 @@
   S.makeAllSubjectDrafts = makeAll;
 
   // ── AI로 다듬기: 같은 수준인 학생끼리도 문장이 겹치지 않게 ──────────────
+  // 끝까지 마쳤으면 true, 멈췄으면 false(이어서 할 일을 멈출지 정하는 데 쓴다)
   async function polish(nos, onlySubjectId) {
-    if (!U.needAi()) return;
+    if (!U.needAi()) return false;
     const st = store.state;
     const labels = st.scale.labels;
     const picked = new Set(nos);
@@ -103,7 +104,7 @@
         cells.push({ sid: s.id, subject: s.name, no, basis, labels: info.levels.map((lv) => labels[lv]), fill: edited ? d.fill || 0 : info.assumed, facts });
       }
     }
-    if (!cells.length) { U.toast("다듬을 초안이 없습니다. 먼저 '전체 학생 초안 만들기'를 눌러 주세요."); return; }
+    if (!cells.length) { U.toast("다듬을 초안이 없습니다. 먼저 '전체 학생 초안 만들기'를 눌러 주세요."); return true; }
     const pid = S.ai.cfg.provider;
     const ctl = new AbortController();
     const prog = U.progress('학생마다 다른 문장으로 다듬는 중', () => ctl.abort());
@@ -124,16 +125,18 @@
         },
         workers: pid === 'openai' || pid === 'anthropic' ? 3 : pid === 'claude' ? 2 : 1, budget: (pid === 'claude' || pid === 'anthropic' ? 700 : 500) * Math.max(1, st.opts.batch || 4) * S.ai.batchScale(),
         onProgress: (done, total) => prog.set(done, total, `${total}개 가운데 ${done}개를 다듬었습니다.`),
-        onWait: (sec) => prog.note(`요청 한도에 걸려 ${sec}초 기다립니다.`),
+        onWait: U.waitNote(prog),
       });
       S.app.refresh();
       if (cells.length > 6) prog.done(report(stat), '다듬기를 마쳤습니다'); // 오래 걸린 일은 결과를 창에 남긴다
       else { prog.close(); U.toast(report(stat)); }
+      return true;
     } catch (e) {
       prog.close();
       S.app.refresh();
-      if (e && e.stat && e.stat.done) U.toast(`${e.stat.done}개까지 다듬고 멈췄습니다.`);
+      if (e && e.stat && e.stat.done && !e.hint) U.toast(`${e.stat.done}개까지 다듬고 멈췄습니다.`);
       U.fail(e);
+      return false;
     }
   }
 

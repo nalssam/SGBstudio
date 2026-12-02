@@ -42,7 +42,7 @@
 
   const blankCfg = () => ({
     provider: null, model: '', remember: true, freeOnly: true, keys: {}, custom: { base: 'http://localhost:11434/v1', model: '' }, models: {},
-    picks: {}, relayTo: 'chatgpt', opencode: { base: A.OPENCODE_BASE, password: '' }, chain: false, chainOn: {},
+    picks: {}, chosen: {}, relayTo: 'chatgpt', opencode: { base: A.OPENCODE_BASE, password: '' }, chain: false, chainOn: {},
   });
   A.cfg = blankCfg();
   A.loadCfg = () => {
@@ -50,6 +50,7 @@
     if (raw) {
       try { A.cfg = Object.assign(blankCfg(), JSON.parse(raw)); } catch (e) { A.cfg = blankCfg(); }
       A.cfg.opencode = Object.assign(blankCfg().opencode, A.cfg.opencode);
+      if (!A.cfg.chosen || typeof A.cfg.chosen !== 'object') A.cfg.chosen = {};
       if (A.cfg.provider === 'claude' && !S.env.artifact) A.cfg.provider = null;
     }
     // 캔버스에서는 키 없이 Gemini를 쓴다
@@ -64,7 +65,7 @@
   };
   A.listeners = [];
   A.onChange = (fn) => A.listeners.push(fn);
-  A.disconnect = () => { A.cfg = Object.assign(blankCfg(), { remember: A.cfg.remember }); S.ls.del(CFG_KEY); S.ss.del(CFG_KEY); for (const fn of A.listeners) fn(); };
+  A.disconnect = () => { A.cfg = Object.assign(blankCfg(), { remember: A.cfg.remember }); S.ls.del(CFG_KEY); S.ss.del(CFG_KEY); for (const k of Object.keys(A.health)) delete A.health[k]; for (const fn of A.listeners) fn(); };
 
   A.keyOf = (id) => (A.cfg.keys && A.cfg.keys[id]) || '';
   A.ready = (id) => {
@@ -95,7 +96,161 @@
     constructor(message, info) { super(message); Object.assign(this, info || {}); }
   }
   A.AiError = AiError;
-  async function request(url, init) {
+
+  // 같은 429라도 '크레딧이 없다'와 '잠깐 너무 많이 보냈다'는 할 일이 정반대다. 서비스가 보낸 본문을 읽어 갈래를 나눈다.
+  //  kind: billing 요금·크레딧 · tier 이 계정에서 못 쓰는 모델 · daily 하루 한도 · rate 분당 한도 · big 한 번에 보낸 양이 한도보다 큼
+  //        auth 키·권한 · model 없는 모델 · busy 서비스 쪽 문제 · bad 그 밖의 거절
+  const pidOf = (url) => (/\/\/api\.openai\.com\//.test(url) ? 'openai' : /\/\/generativelanguage\.googleapis\.com\//.test(url) ? 'gemini'
+    : /\/\/api\.anthropic\.com\//.test(url) ? 'anthropic' : /\/\/openrouter\.ai\//.test(url) ? 'openrouter' : 'custom');
+  const BILL_CODE = /insufficient_quota|credit_balance_exhausted|spend_limit_exceeded|usage_limit_exceeded|billing_hard_limit_reached|billing_not_active|insufficient_(?:credits?|balance|funds)/i;
+  const BILL_TEXT = /exceeded your current quota|check your plan and billing|credit balance|prepaid credits|no credits remaining|spend limit|insufficient (?:credits?|balance|funds|quota)/i;
+  const LINKS = {
+    openaiBilling: { label: 'OpenAI 결제 화면 열기', url: 'https://platform.openai.com/settings/organization/billing' },
+    openaiLimits: { label: 'OpenAI 한도 화면 열기', url: 'https://platform.openai.com/settings/organization/limits' },
+    anthropicBilling: { label: 'Claude 결제 화면 열기', url: 'https://platform.claude.com/settings/billing' },
+    geminiLimits: { label: 'Gemini 무료 한도 안내 보기', url: 'https://ai.google.dev/gemini-api/docs/rate-limits' },
+    openrouterCredits: { label: 'OpenRouter 크레딧 보기', url: 'https://openrouter.ai/settings/credits' },
+  };
+  // "Please try again in 1m26.4s", "Please retry in 37.2s" → 초
+  const seconds = (text) => {
+    const m = /(?:try again|retry)\s+in\s+((?:\d+(?:\.\d+)?\s*(?:ms|h|m|s)\s*)+)/i.exec(String(text || ''));
+    if (!m) return 0;
+    let t = 0;
+    for (const p of m[1].matchAll(/(\d+(?:\.\d+)?)\s*(ms|h|m|s)/g)) t += +p[1] * { ms: 0.001, s: 1, m: 60, h: 3600 }[p[2]];
+    return t;
+  };
+  const span = (sec) => (sec >= 90 ? `약 ${Math.ceil(sec / 60)}분` : `${Math.max(1, Math.ceil(sec))}초쯤`);
+  // 화면에 보일 원문: 조직 번호와 키 조각은 가린다
+  const tidy = (raw) => String(raw || '').replace(/\borg-[A-Za-z0-9]{6,}/g, 'org-…').replace(/\b(sk-[A-Za-z0-9_-]{4})[A-Za-z0-9_*-]{4,}/g, '$1…').replace(/\b(AIza[A-Za-z0-9_-]{4})[A-Za-z0-9_-]{8,}/g, '$1…').replace(/\s+/g, ' ').trim().slice(0, 320);
+  A.explain = (pid, status, err, o) => {
+    const opt = o || {};
+    const e = err && typeof err === 'object' ? err : { message: err == null ? '' : String(err) };
+    const meta = e.metadata && typeof e.metadata === 'object' ? e.metadata : {};
+    const str = (v) => (typeof v === 'string' ? v : '');
+    const code = str(e.code);
+    const raw = [str(e.message) || str(e.detail), str(meta.raw)].filter(Boolean).join(' · ') || code;
+    const tag = `${code} ${str(e.type)} ${str(e.status)}`;
+    const details = Array.isArray(e.details) ? e.details.filter((d) => d && typeof d === 'object') : [];
+    const viol = [].concat(...details.map((d) => (Array.isArray(d.violations) ? d.violations : [])));
+    const quota = viol.map((v) => `${v.quotaId || ''} ${v.quotaMetric || ''}`).join(' ');
+    const reasons = details.map((d) => str(d.reason)).join(' ');
+    let wait = Math.max(+opt.retryAfter || 0, seconds(raw));
+    for (const d of details) if (d.retryDelay) wait = Math.max(wait, parseFloat(d.retryDelay) || 0);
+    const reset = meta.headers && +meta.headers['X-RateLimit-Reset'];
+    const s = +status || 0;
+    const model = opt.model || '';
+
+    let kind = 'bad';
+    if (/model_not_found/i.test(tag)) kind = 'model';
+    else if (s === 429) {
+      if (pid === 'gemini') {
+        const zero = viol.some((v) => String(v.quotaValue) === '0') || /limit:\s*0\b/i.test(raw);
+        kind = zero ? 'tier' : /PerDay/i.test(quota) || /per day|daily/i.test(raw) ? 'daily' : 'rate';
+      } else if (BILL_CODE.test(tag) || (pid !== 'openrouter' && BILL_TEXT.test(raw))) kind = 'billing';
+      else if (/request too large|must be reduced|too large for/i.test(raw)) kind = 'big';
+      else if (/\blimit:?\s*0\s*,/i.test(raw)) kind = 'tier';
+      else if (/per[- ]day|\((?:RPD|TPD)\)|daily/i.test(raw)) kind = 'daily';
+      else kind = 'rate';
+    } else if (s === 402) kind = 'billing';
+    else if (s === 401) kind = 'auth';
+    else if (s === 403) kind = BILL_CODE.test(tag) ? 'billing' : 'auth';
+    else if (s === 404) kind = 'model';
+    else if (s === 413) kind = 'big';
+    else if (s === 400) {
+      if (/credit balance|insufficient (?:credits?|balance|funds)/i.test(raw)) kind = 'billing';
+      else if (/API_KEY_INVALID/i.test(reasons) || /api key (?:not valid|expired|invalid)/i.test(raw)) kind = 'auth';
+      else if (/context length|maximum context|too many tokens|prompt is too long|request too large/i.test(raw)) kind = 'big';
+    } else if (s >= 500) kind = 'busy';
+    if (kind === 'rate' && pid === 'openrouter' && reset > Date.now()) wait = Math.max(wait, (reset - Date.now()) / 1000);
+    if (kind === 'daily') wait = 0; // 하루 한도일 때 서비스가 알려 주는 '몇 초 뒤'는 맞지 않는다
+    // 이 계정의 한도가 얼마인지(서비스가 알려 줄 때): "on requests per min (RPM): Limit 3, Used 3" · Gemini의 quotaValue
+    let cap = '';
+    const lim = /on (requests|tokens) per (min|day)[^:]*:\s*Limit:?\s*(\d+(?:,\d{3})*)/i.exec(raw);
+    const q0 = viol[0];
+    const amount = (n, tokens) => (tokens ? `토큰 ${n.toLocaleString('en-US')}개` : `요청 ${n.toLocaleString('en-US')}번`);
+    if (lim && +lim[3].replace(/,/g, '') > 0) cap = `${/day/i.test(lim[2]) ? '하루' : '1분'}에 ${amount(+lim[3].replace(/,/g, ''), /tokens/i.test(lim[1]))}`;
+    else if (q0 && +q0.quotaValue > 0) cap = `${/PerDay/i.test(quota) ? '하루' : '1분'}에 ${amount(+q0.quotaValue, /token/i.test(quota))}`;
+    const capLine = cap ? `${pid === 'gemini' ? '이 키로' : '이 계정으로'} ${model ? model + ' 모델은' : '이 모델은'} ${cap}까지 쓸 수 있습니다. ` : '';
+
+    let message = s === 400 ? '요청을 처리하지 못했습니다. 다른 모델을 골라 보세요.' : 'AI 서비스에서 오류가 났습니다.';
+    let hint = '';
+    let links = [];
+    const that = model ? `${model} 모델` : '이 모델';
+    if (kind === 'billing') {
+      if (pid === 'openai' && /spend_limit_exceeded|billing_hard_limit_reached/i.test(tag)) {
+        message = 'OpenAI에 정해 둔 지출 한도에 닿아 글을 받지 못했습니다.';
+        hint = 'OpenAI 플랫폼의 한도 화면에서 월 지출 한도를 올리면 바로 다시 쓸 수 있습니다.';
+        links = [LINKS.openaiLimits];
+      } else if (pid === 'openai' && /usage_limit_exceeded/i.test(tag)) {
+        message = '이 OpenAI 계정이 한 달에 쓸 수 있는 금액을 다 썼습니다.';
+        hint = '계정 등급에 따라 정해진 월 사용 한도입니다. 크레딧을 더 충전하면 등급과 한도가 올라갑니다.';
+        links = [LINKS.openaiBilling, LINKS.openaiLimits];
+      } else if (pid === 'openai') {
+        message = 'OpenAI API 크레딧이 없어 글을 받지 못했습니다.';
+        hint = 'API 요금은 ChatGPT 구독(Plus 등)과 따로 냅니다. OpenAI 플랫폼의 결제 화면에서 크레딧을 충전한 뒤(2026년 12월 기준 5달러부터) 다시 확인해 주세요. 이미 충전했는데도 이 안내가 뜨면 키를 만든 조직과 충전한 조직이 같은지 확인해 주세요. 충전하지 않고 쓰려면 "내 ChatGPT 로그인으로 쓰기(붙여넣기)"나 Gemini 무료 키를 고르면 됩니다.';
+        links = [LINKS.openaiBilling];
+      } else if (pid === 'anthropic') {
+        message = 'Claude API 크레딧이 부족해 글을 받지 못했습니다.';
+        hint = 'API 요금은 Claude 구독과 따로 냅니다. Claude 콘솔의 결제 화면에서 크레딧을 충전한 뒤 다시 확인해 주세요.';
+        links = [LINKS.anthropicBilling];
+      } else if (pid === 'openrouter') {
+        message = 'OpenRouter 크레딧이 부족합니다.';
+        hint = '"무료 모델만 쓰기"를 켜거나 OpenRouter에서 크레딧을 확인해 주세요.';
+        links = [LINKS.openrouterCredits];
+      } else {
+        message = '이 서비스의 크레딧(잔액)이 부족합니다.';
+        hint = '서비스의 결제 화면에서 잔액을 확인해 주세요.';
+      }
+    } else if (kind === 'tier') {
+      if (pid === 'gemini') {
+        message = `${that}은 이 키의 무료 한도에 들어 있지 않습니다.`;
+        hint = '모델 목록에서 이름에 flash가 들어간 다른 모델을 골라 주세요.';
+        links = [LINKS.geminiLimits];
+      } else {
+        message = `이 계정에서는 ${that}을 쓸 수 없습니다.`;
+        hint = pid === 'openai' ? '크레딧을 충전하지 않은 계정은 대부분의 모델이 막혀 있습니다. 결제 화면에서 크레딧을 충전하거나 다른 모델을 골라 주세요.' : '계정 등급에서 이 모델의 한도가 0으로 잡혀 있습니다. 다른 모델을 골라 주세요.';
+        links = pid === 'openai' ? [LINKS.openaiBilling] : [];
+      }
+    } else if (kind === 'daily') {
+      if (pid === 'gemini') {
+        message = 'Gemini 무료 한도를 오늘 치 다 썼습니다.';
+        hint = capLine + '하루 한도는 한국 시간으로 오후 4~5시쯤(태평양 시간 자정) 다시 채워집니다. 모델을 바꾸면 그 모델의 한도를 따로 쓰고, "한도에 걸리면 이어 쓰기"를 켜 두면 다른 연결로 넘어갑니다.';
+        links = [LINKS.geminiLimits];
+      } else if (pid === 'openrouter') {
+        message = 'OpenRouter 무료 모델의 오늘 한도를 다 썼습니다.';
+        hint = '한도는 하루 단위로 다시 채워집니다. 다른 연결을 쓰거나 내일 이어서 해 주세요.';
+      } else {
+        message = '오늘 쓸 수 있는 요청 한도를 다 썼습니다.';
+        hint = capLine + '하루 단위로 다시 채워집니다. 다른 모델이나 다른 연결을 써 주세요.';
+        links = pid === 'openai' ? [LINKS.openaiLimits] : [];
+      }
+    } else if (kind === 'rate') {
+      message = wait ? `요청 한도에 걸렸습니다. ${span(wait)} 뒤에 다시 됩니다.` : '요청 한도에 걸렸습니다. 잠시 뒤 다시 해 주세요.';
+      hint = /slow_down/i.test(tag) ? '요청을 갑자기 많이 보내 잠시 막혔습니다. 조금 기다렸다가 다시 하면 됩니다.'
+        : capLine ? capLine + '조금 기다리면 풀리고, 그때까지 받은 글은 그대로 남아 있습니다.' + (pid === 'openai' ? ' 크레딧을 충전한 금액이 쌓이면 한도가 올라갑니다.' : '')
+          : pid === 'gemini' ? '무료 키는 1분에 보낼 수 있는 횟수가 적습니다. 조금 기다리면 풀리고, 그때까지 받은 글은 그대로 남아 있습니다.'
+            : '1분 동안 보낼 수 있는 양을 넘었습니다. 조금 기다리면 풀리고, 그때까지 받은 글은 그대로 남아 있습니다.';
+      if (capLine && pid === 'openai') links = [LINKS.openaiLimits];
+    } else if (kind === 'big') {
+      message = '한 번에 보낸 글이 이 계정이나 모델의 한도보다 큽니다.';
+      hint = '초안 다듬기는 더 작은 묶음으로 나눠 자동으로 다시 보냅니다. 계속 멈춘다면 다른 모델을 골라 주세요.';
+    } else if (kind === 'auth') {
+      message = '키가 올바르지 않거나 이 모델을 쓸 권한이 없습니다.';
+      hint = '키를 처음부터 끝까지 다시 복사해 붙여넣어 주세요. 키를 지웠거나 새로 만들었다면 새 키를 넣어야 합니다.';
+    } else if (kind === 'model') {
+      message = '모델을 찾지 못했습니다. 다른 모델을 골라 주세요.';
+      if (pid === 'openai') {
+        hint = '이름이 바뀌었거나 이 계정에서 쓸 수 없는 모델입니다. 크레딧을 충전하지 않은 계정은 대부분의 모델이 막혀 있습니다. "다시 연결"을 눌러 모델 목록을 새로 받거나 결제 화면을 확인해 주세요.';
+        links = [LINKS.openaiBilling];
+      }
+    } else if (kind === 'busy') message = 'AI 서비스에 일시적인 문제가 있습니다. 잠시 뒤 다시 해 주세요.';
+    const out = { status: s, kind, code, param: str(e.param), detail: tidy(raw), retryAfter: wait, hint, links, provider: pid, model, message };
+    if (kind === 'big') out.code = 'prompt_too_large'; // 다듬기는 이 표시를 보고 묶음을 줄여 다시 보낸다
+    return out;
+  };
+  A.failure = (pid, status, err, o) => { const info = A.explain(pid, status, err, o); return new AiError(info.message, info); };
+
+  async function request(url, init, ctx) {
     let res;
     try {
       res = await root.fetch(url, init);
@@ -104,22 +259,10 @@
       throw new AiError('서비스에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요. 이 서비스가 브라우저에서 바로 연결하는 것을 막았을 수도 있습니다.', { network: true });
     }
     if (res.ok) return res;
-    let detail = '';
-    try {
-      const body = await res.json();
-      detail = (body && (body.error && (body.error.message || body.error.code || body.error) || body.message)) || '';
-      if (typeof detail !== 'string') detail = JSON.stringify(detail);
-    } catch (e) { detail = ''; }
-    const s = res.status;
-    const retryAfter = parseFloat(res.headers.get('retry-after')) || 0;
-    let msg = 'AI 서비스에서 오류가 났습니다.';
-    if (s === 401 || s === 403) msg = '키가 올바르지 않거나 이 모델을 쓸 권한이 없습니다.';
-    else if (s === 402) msg = '크레딧이 부족합니다. 무료 모델을 고르거나 크레딧을 확인해 주세요.';
-    else if (s === 404) msg = '모델을 찾지 못했습니다. 다른 모델을 골라 주세요.';
-    else if (s === 429) msg = '요청 한도에 걸렸습니다. 잠시 뒤 다시 해 주세요.';
-    else if (s === 400) msg = '요청을 처리하지 못했습니다. 다른 모델을 골라 보세요.';
-    else if (s >= 500) msg = 'AI 서비스에 일시적인 문제가 있습니다. 잠시 뒤 다시 해 주세요.';
-    throw new AiError(msg, { status: s, detail: String(detail).slice(0, 240), retryAfter });
+    let body = null;
+    try { body = await res.json(); } catch (e) { body = null; }
+    const err = body && typeof body === 'object' ? (body.error != null ? body.error : body) : null;
+    throw A.failure((ctx && ctx.pid) || pidOf(url), res.status, err, { retryAfter: parseFloat(res.headers.get('retry-after')) || 0, model: ctx && ctx.model });
   }
 
   // ── OpenCode: 내 컴퓨터에서 켠 서버에 연결 ───────────────────────────
@@ -295,11 +438,23 @@
     let m = null;
     if (pid === 'openrouter') m = list.find((x) => x.id === 'openrouter/free') || list[0];
     else if (pid === 'gemini') m = find(/flash/, /(lite|preview|exp|thinking|8b)/) || find(/flash/, /(lite|8b)/) || list[0];
-    else if (pid === 'openai') m = find(/mini/, /(nano|preview)/) || list[0];
+    else if (pid === 'openai') m = find(/terra/, /preview/) || find(/mini/, /(nano|preview)/) || find(/luna/, /preview/) || find(/nano/, /preview/) || list[0]; // 글쓰기에 알맞고 요금이 낮은 계열부터
     else if (pid === 'anthropic') m = find(/sonnet/) || find(/haiku/) || list[0];
     else if (pid === 'opencode') m = list.find((x) => x.free && x.def) || list.find((x) => x.free) || list.find((x) => x.def) || list[0];
     else m = list[0];
     return m ? m.id : '';
+  };
+  // 모델 이름 옆에 붙일 짧은 설명(OpenAI는 계열 이름만으로는 요금 차이를 알기 어렵다)
+  A.modelNote = (pid, id) => {
+    if (pid !== 'openai') return '';
+    const m = String(id || '');
+    if (/preview/.test(m)) return '';
+    if (/astra|-pro\b/.test(m)) return '최고급 · 요금 매우 높음';
+    if (/-sol\b/.test(m)) return '고급 · 요금 높음';
+    if (/terra/.test(m)) return '자연스러운 글 · 요금 낮음';
+    if (/luna|nano/.test(m)) return '가장 저렴';
+    if (/mini/.test(m)) return '요금 낮음';
+    return '';
   };
   A.FALLBACK_MODELS = {
     anthropic: ['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5'],
@@ -392,14 +547,14 @@
       if (!key && S.env.canvas) return canvasGemini({ system, user, signal, temp, model: mdl });
       const res = await request(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(mdl)}:generateContent`, {
         method: 'POST', signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: geminiBody(system, user, temp),
-      });
+      }, { pid, model: mdl });
       return geminiText(await res.json());
     }
     if (pid === 'anthropic') {
       const res = await request('https://api.anthropic.com/v1/messages', {
         method: 'POST', signal, headers: anthropicHeaders(key),
         body: JSON.stringify(Object.assign({ model: mdl, max_tokens: maxTokens || 4096, system, messages: [{ role: 'user', content: user }] }, typeof temperature === 'number' ? { temperature: Math.min(1, temperature) } : {})),
-      });
+      }, { pid, model: mdl });
       const data = await res.json();
       const text = (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
       if (!text) throw new AiError('AI가 답을 내놓지 않았습니다. 다시 해 주세요.', { detail: data.stop_reason || '' });
@@ -410,29 +565,87 @@
     const headers = { 'content-type': 'application/json' };
     if (key) headers.authorization = 'Bearer ' + key;
     if (pid === 'openrouter') headers['X-Title'] = 'Saenggibu Draft Studio';
-    const body = { model: mdl, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] };
-    if (pid !== 'openai') body.temperature = temp;
-    const res = await request(base + '/chat/completions', { method: 'POST', signal, headers, body: JSON.stringify(body) });
+    const messages = [{ role: 'system', content: system }, { role: 'user', content: user }];
+    const send = (body) => request(base + '/chat/completions', { method: 'POST', signal, headers, body: JSON.stringify(body) }, { pid, model: mdl });
+    let res = null;
+    if (pid === 'openai') {
+      // OpenAI는 모델마다 받는 설정이 다르다. 생각(추론)은 가장 낮게 두어 빠르고 싸게 쓰고, 거절당한 설정만 바꿔 다시 보낸다.
+      const t = tuned[mdl] || (tuned[mdl] = { effort: 0, temp: true });
+      let plain = false;
+      for (let n = 0; !res; n += 1) {
+        const effort = EFFORTS[t.effort];
+        const body = { model: mdl, messages };
+        if (effort) body.reasoning_effort = effort;
+        if (t.temp && (effort === 'none' || !effort)) body.temperature = temp; // 생각을 켠 채로는 온도 설정을 받지 않는다
+        try { res = await send(body); } catch (e) {
+          if (e.status !== 400 || n >= 5) throw e;
+          if (retune(t, e)) continue;
+          // 무엇이 거절당했는지 알 수 없으면 아무 설정 없이 한 번 더 보낸다(그래도 안 되면 처음 오류를 그대로 알린다)
+          if (plain || !('reasoning_effort' in body || 'temperature' in body)) throw e;
+          plain = true;
+          const keep = { effort: t.effort, temp: t.temp };
+          t.effort = EFFORTS.length - 1;
+          t.temp = false;
+          try { res = await send({ model: mdl, messages }); } catch (e2) { Object.assign(t, keep); throw e2.status === 400 ? e : e2; }
+        }
+      }
+    } else res = await send({ model: mdl, messages, temperature: temp });
     const data = await res.json();
-    if (data.error) throw new AiError('AI 서비스에서 오류가 났습니다.', { detail: String(data.error.message || data.error).slice(0, 240), status: data.error.code });
+    if (data.error) throw A.failure(pid, +data.error.code || 0, data.error, { model: mdl });
     const msg = data.choices && data.choices[0] && data.choices[0].message;
     const text = msg && (typeof msg.content === 'string' ? msg.content : (msg.content || []).map((p) => p.text || '').join(''));
     if (!text) throw new AiError('AI가 답을 내놓지 않았습니다. 다른 모델로 다시 해 주세요.');
     return text;
+  };
+  // OpenAI 모델별로 통한 설정(이 페이지를 열어 둔 동안만 기억한다)
+  const EFFORTS = ['none', 'minimal', 'low', ''];
+  const tuned = {};
+  A.tuned = tuned;
+  // 거절당한 설정을 바꾼다. 더 바꿀 것이 없으면 false
+  const retune = (t, e) => {
+    const about = `${e.param || ''} ${e.detail || ''}`;
+    if (/reasoning[._ ]?effort/i.test(about) && EFFORTS[t.effort]) {
+      // 받는 값을 알려 주면("Supported values are: 'low', 'medium' …") 그 가운데 가장 낮은 것으로, 아예 모르는 설정이면 뺀다
+      const listed = about.split(/supported values/i)[1] || '';
+      const next = EFFORTS.findIndex((v, i) => i > t.effort && v && new RegExp(`['"\`]${v}['"\`]`).test(listed));
+      t.effort = next > 0 ? next : /unrecognized|unknown (?:parameter|argument)|is not supported with this model|unsupported parameter/i.test(about) ? EFFORTS.length - 1 : t.effort + 1;
+      return true;
+    }
+    if (/temperature/i.test(about) && t.temp) { t.temp = false; return true; }
+    return false;
   };
 
   // ── 한도에 걸렸을 때 이어 쓰기 ───────────────────────────────────────
   // 내가 연결해 둔 서비스(내 키, 내 컴퓨터의 OpenCode, 무료 모델)만 차례로 쓴다. 새 계정을 만들거나 한도를 피해 가지 않는다.
   const cooldown = {};
   A.cooling = (id) => Math.max(0, (cooldown[id] || 0) - Date.now());
-  A.resetCooldown = () => { for (const k of Object.keys(cooldown)) delete cooldown[k]; };
+  A.resetCooldown = () => { for (const k of Object.keys(cooldown)) delete cooldown[k]; for (const k of Object.keys(hold)) delete hold[k]; };
   const coolDown = (route, e) => {
     let ms = 60000;
-    if (e.status === 401 || e.status === 402 || e.status === 403 || e.status === 404) ms = 600000; // 설정 문제는 오래 쉰다
+    if (e.kind === 'daily') ms = 3600000; // 하루 한도는 한참 뒤에야 풀린다
+    else if (e.kind === 'billing' || e.kind === 'tier' || e.status === 401 || e.status === 402 || e.status === 403 || e.status === 404) ms = 600000; // 설정·요금 문제는 오래 쉰다
     else if (e.limit || (e.opencode && e.status === 429)) ms = 600000;
     else if (e.status === 429) ms = 90000;
     cooldown[route] = Date.now() + Math.max(ms, (+e.retryAfter || 0) * 1000);
   };
+
+  // ── 연결 상태 ───────────────────────────────────────────────────────
+  // 키가 맞아도 크레딧이 없거나 모델이 막혀 있으면 글을 받지 못한다. 실제로 받아 본 결과를 기억해 화면에 보인다(이 페이지를 열어 둔 동안만).
+  A.health = {};
+  const mark = (pid, v) => {
+    const was = A.health[pid];
+    A.health[pid] = Object.assign({ at: Date.now(), model: A.modelFor(pid) }, v);
+    if (!was || was.ok !== v.ok || was.error !== v.error) for (const fn of A.listeners) fn();
+  };
+  // 지금 연결(또는 id)에 남아 있는 문제. 모델을 바꾸면 지난 결과는 보이지 않는다
+  A.trouble = (id) => {
+    const pid = id || A.cfg.provider;
+    const x = A.health[pid];
+    return x && !x.ok && x.model === A.modelFor(pid) ? x.error : null;
+  };
+  // 기다려도 풀리지 않는 문제(요금·등급·하루 한도·키·모델)
+  const lasting = (e) => !!e && (e.kind === 'billing' || e.kind === 'tier' || e.kind === 'daily' || e.kind === 'auth' || e.kind === 'model');
+  A.lasting = lasting;
   // 쓸 수 있는 연결 순서: 지금 연결을 맨 앞에, 이어 쓰기로 켠 나머지를 정해 둔 순서대로
   A.chainRoutes = () => {
     const first = A.cfg.provider;
@@ -449,19 +662,33 @@
   };
   A.chainCount = () => (A.cfg.chain ? A.chainRoutes().length : 1);
 
-  // 한 연결에서: 한도·서버 문제면 잠시 기다렸다 다시. 다른 연결이 남았으면 기다리지 않고 넘어간다.
+  // 한 연결에서: 분당 한도·서버 문제면 잠시 기다렸다 다시. 다른 연결이 남았으면 기다리지 않고 넘어간다.
+  // 요금·등급·하루 한도처럼 기다려도 풀리지 않는 문제는 다시 보내지 않고 바로 알린다.
+  const hold = {}; // 연결 → 이때까지 쉰다. 한도에 걸리면 그 연결로 가는 요청이 모두 함께 쉰다(한꺼번에 다시 몰려 또 걸리지 않게)
+  const MAX_WAIT = 70000;
   async function attemptRoute(route, args, more) {
     const call = Object.assign({}, args, { provider: route, model: (args.provider === route && args.model) || A.modelFor(route) });
+    const stopped = () => args.signal && args.signal.aborted;
+    let mine = 0; // 내가 걸어 두고 이미 쉰 만큼은 다시 쉬지 않는다
     for (let attempt = 0; ; attempt += 1) {
+      const rest = (hold[route] || 0) - Date.now();
+      if (rest > 0 && !more && hold[route] !== mine) {
+        if (args.onWait) args.onWait(Math.ceil(rest / 1000), { kind: 'rate' });
+        await S.sleep(rest);
+        if (stopped()) throw new AiError('작업을 멈췄습니다.', { aborted: true });
+      }
       try {
         return await A.chat(call);
       } catch (e) {
         const limit = e.status === 429;
-        const retriable = (limit || (e.status >= 500 && e.status < 600)) && !e.timeout && !e.limit;
-        if (!retriable || attempt >= (more ? 1 : 2) || (args.signal && args.signal.aborted)) throw e;
+        const known = (+e.retryAfter || 0) * 1000;
+        const wall = lasting(e) || e.kind === 'big' || e.limit || e.timeout || known > MAX_WAIT;
+        const retriable = !wall && (limit || (e.status >= 500 && e.status < 600));
+        if (!retriable || attempt >= (more ? 1 : limit ? 3 : 2) || stopped()) throw e;
         if (more && limit) throw e;
-        const wait = Math.min(40000, Math.max((+e.retryAfter || 0) * 1000, 6000 * (attempt + 1)));
-        if (args.onWait) args.onWait(Math.round(wait / 1000));
+        const wait = Math.min(MAX_WAIT, Math.max(known ? known + 800 : 0, 6000 * (attempt + 1)));
+        if (limit) { hold[route] = Math.max(hold[route] || 0, Date.now() + wait); mine = hold[route]; }
+        if (args.onWait) args.onWait(Math.round(wait / 1000), e);
         await S.sleep(wait);
       }
     }
@@ -480,13 +707,15 @@
       try {
         const out = await attemptRoute(route, args, more);
         A.lastRoute = route;
+        if (A.health[route] && !A.health[route].ok) mark(route, { ok: true });
         return out;
       } catch (e) {
         if (e.aborted || (args.signal && args.signal.aborted)) throw e;
         last = e;
+        if (lasting(e)) mark(route, { ok: false, error: e });
         if (!more) throw e;
         coolDown(route, e);
-        if (A.onSwitch) A.onSwitch({ from: route, to: order[k + 1], reason: e.message });
+        if (A.onSwitch) A.onSwitch({ from: route, to: order[k + 1], reason: e.message, kind: e.kind });
       }
     }
     throw last;
@@ -503,6 +732,7 @@
   };
   A.setModel = (pid, model) => {
     A.cfg.picks[pid] = model;
+    A.cfg.chosen[pid] = true; // 직접 고른 모델은 다시 연결해도 그대로 둔다
     if (pid === A.cfg.provider) A.cfg.model = model;
     A.saveCfg();
   };
@@ -511,6 +741,8 @@
     delete A.cfg.keys[pid];
     delete A.cfg.models[pid];
     delete A.cfg.picks[pid];
+    delete A.cfg.chosen[pid];
+    delete A.health[pid];
     if (A.cfg.chainOn) delete A.cfg.chainOn[pid];
     if (A.cfg.provider === pid) { A.cfg.provider = null; A.cfg.model = ''; }
     A.saveCfg();
@@ -541,7 +773,10 @@
     }
     if (key) A.cfg.keys[pid] = key; else delete A.cfg.keys[pid];
     A.cfg.models[pid] = models.slice(0, 200);
-    const model = pid === 'custom' ? (A.cfg.custom.model || A.pickModel(pid, models)) : A.pickModel(pid, models, A.cfg.freeOnly);
+    const kept = A.cfg.chosen[pid] && A.cfg.picks[pid];
+    const model = pid === 'custom' ? (A.cfg.custom.model || A.pickModel(pid, models))
+      : kept && models.some((m) => m.id === kept) ? kept : A.pickModel(pid, models, A.cfg.freeOnly);
+    delete A.health[pid];
     A.cfg.provider = pid;
     A.cfg.model = model;
     A.saveCfg();
@@ -566,6 +801,19 @@
     const t0 = Date.now();
     const text = await A.chat({ system: '짧게 답합니다.', user: "'연결됨'이라고만 답하세요." });
     return { ms: Date.now() - t0, text: String(text).trim().slice(0, 40) };
+  };
+  // 글을 실제로 받아 보고 결과를 기억한다. 문제가 있어도 던지지 않고 { ok: false, error }로 돌려준다
+  A.verify = async () => {
+    const pid = A.cfg.provider;
+    try {
+      const r = await A.test();
+      mark(pid, { ok: true, ms: r.ms });
+      return { ok: true, ms: r.ms };
+    } catch (e) {
+      if (e.aborted) throw e;
+      mark(pid, { ok: false, error: e });
+      return { ok: false, error: e };
+    }
   };
 
   // ── OpenRouter: 브라우저로 연결(OAuth PKCE) ─────────────────────────

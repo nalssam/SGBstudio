@@ -77,7 +77,7 @@
     const rootEl = h('div', { class: 'stack lg ai-panel' });
 
     const route = (title, badge, ...kids) => h('div', { class: 'route' }, h('div', { class: 'route-head' }, h('b', null, title), badge || null), kids);
-    const nowTag = (pid) => (A.cfg.provider === pid && A.connected() ? U.tag('사용 중', 'good') : pid !== 'relay' && connectedFor(pid) ? U.tag('연결됨') : null);
+    const nowTag = (pid) => (A.cfg.provider === pid && A.connected() ? (A.trouble(pid) ? U.tag('확인 필요', 'warn') : U.tag('사용 중', 'good')) : pid !== 'relay' && connectedFor(pid) ? U.tag('연결됨') : null);
     const useBtn = (pid, label) => (connectedFor(pid) && A.cfg.provider !== pid
       ? U.btn(label || '이 연결 쓰기', { small: true, onClick: () => { A.use(pid); U.toast(`${short(A.provider(pid))} 연결을 쓰도록 했습니다.`); paint(); } })
       : null);
@@ -93,15 +93,18 @@
       const cur = A.modelFor(pid);
       const manual = h('input', { class: 'inp', placeholder: '모델 이름을 직접 입력', value: cur, 'aria-label': '모델 이름', onChange: () => { const v = manual.value.trim(); if (v) { A.setModel(pid, v); paintBar(); } } });
       if (!list.length) return U.field('모델', manual);
-      const label = (m) => (m.free && pid !== 'openrouter' ? '무료 · ' : '') + (m.name && m.name !== m.id ? `${m.name} · ${m.id}` : m.id);
+      const best = pid === 'openai' ? A.pickModel(pid, list) : '';
+      const note = (m) => [A.modelNote(pid, m.id), m.id === best ? '권장' : ''].filter(Boolean).map((x) => ' · ' + x).join('');
+      const label = (m) => (m.free && pid !== 'openrouter' ? '무료 · ' : '') + (m.name && m.name !== m.id ? `${m.name} · ${m.id}` : m.id) + note(m);
       const sel = h('select', { class: 'inp', 'aria-label': '모델', onChange: () => {
         if (sel.value === '__manual') { manual.hidden = false; manual.focus(); return; }
         manual.hidden = true;
         A.setModel(pid, sel.value);
-        paintBar();
+        paint(); // 모델을 바꾸면 지난 확인 결과(문제 안내)는 치운다
       } }, list.slice(0, 150).map((m) => h('option', { value: m.id, selected: m.id === cur }, label(m))), h('option', { value: '__manual' }, '직접 입력'));
       if (cur && !list.some((m) => m.id === cur)) { sel.value = '__manual'; manual.hidden = false; } else manual.hidden = true;
-      return U.field('모델', h('div', { class: 'col', style: { gap: '6px' } }, sel, manual));
+      return U.field('모델', h('div', { class: 'col', style: { gap: '6px' } }, sel, manual),
+        pid === 'openai' ? '처음에는 "권장" 모델이면 충분합니다. 생각(추론) 단계는 가장 낮게 맞춰 빠르고 싸게 씁니다. 모델을 바꾼 뒤에는 위쪽 "연결 확인"으로 글이 오는지 확인해 주세요.' : undefined);
     };
 
     // API 키 길: 키 받는 곳 링크 + 붙여넣기 + 연결
@@ -117,22 +120,32 @@
         btn.disabled = true;
         try {
           const r = await A.connectKey(pid, v);
-          if (!r.model) { errEl.appendChild(U.notice('warn', 'alert', '쓸 수 있는 모델을 찾지 못했습니다. 모델 이름을 직접 입력해 주세요.')); btn.disabled = false; } else U.toast(`${short(p)}에 연결했습니다.`);
+          if (!r.model) { errEl.appendChild(U.notice('warn', 'alert', '쓸 수 있는 모델을 찾지 못했습니다. 모델 이름을 직접 입력해 주세요.')); btn.disabled = false; paint(); return; }
+          // 키가 맞아도 크레딧이 없거나 모델이 막혀 있으면 글을 받지 못한다. 짧은 글을 실제로 받아 본다
+          btn.textContent = '글을 받아 보는 중…';
+          const t = await A.verify();
+          if (t.ok) U.toast(`${short(p)}에 연결했습니다. 응답까지 ${(t.ms / 1000).toFixed(1)}초`);
           paint();
+          if (!t.ok) { const el = rootEl.querySelector(`.route[data-pid="${pid}"] .trouble`); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
         } catch (e) {
           btn.disabled = false;
-          errEl.appendChild(U.notice('warn', 'alert', e.message + (e.detail ? ` (${e.detail})` : '')));
+          btn.textContent = A.keyOf(pid) ? '다시 연결' : '연결';
+          errEl.appendChild(e.hint ? U.notice('warn', 'alert', U.trouble(e)) : U.notice('warn', 'alert', e.message + (e.detail ? ` (${e.detail})` : '')));
         }
       } });
       key.addEventListener('keydown', (e) => { if (e.key === 'Enter') btn.click(); });
-      return route(opt.title || 'API 키로 연결', nowTag(pid),
+      const bad = A.cfg.provider === pid ? A.trouble(pid) : null;
+      const el = route(opt.title || 'API 키로 연결', nowTag(pid),
         h('p', null, opt.desc || p.desc),
         h('div', { class: 'acts' }, U.link('API 키 받기', p.keyUrl, { kind: 'soft' }), h('span', { class: 'tiny muted' }, '로그인하면 키 만드는 화면이 열립니다. 만든 키를 복사해 아래에 붙여넣으세요.')),
         h('div', { class: 'row', style: { 'flex-wrap': 'nowrap' } }, h('div', { class: 'grow' }, key), btn),
         errEl,
+        bad ? U.notice('warn', 'alert', U.trouble(bad)) : null,
         A.keyOf(pid) ? modelPicker(pid) : null,
         h('div', { class: 'acts' }, useBtn(pid), forgetBtn(pid)),
         h('p', { class: 'tiny muted' }, '키는 이 브라우저에만 저장되고, 이 도구는 키를 서버로 보내지 않습니다.'));
+      el.dataset.pid = pid;
+      return el;
     };
 
     // 내 채팅창에 붙여넣기 길(ChatGPT·Gemini·Claude 공통)
@@ -320,19 +333,26 @@
     // ── 위쪽 상태 ───────────────────────────────────────────────────────
     const statusBar = () => {
       const on = A.connected();
+      const bad = on ? A.trouble() : null;
       const next = o.next ? o.next() : null;
-      const nextBtn = next ? U.btn(on ? `다음: ${next.name}` : `AI 없이 다음: ${next.name}`, { kind: on ? 'primary' : 'soft', icon: 'chevron', onClick: () => { store.state.meta.aiAsked = true; store.touch(); S.app.go(next.id); } }) : null;
+      const nextBtn = next ? U.btn(on ? `다음: ${next.name}` : `AI 없이 다음: ${next.name}`, { kind: on && !bad ? 'primary' : 'soft', icon: 'chevron', onClick: () => { store.state.meta.aiAsked = true; store.touch(); S.app.go(next.id); } }) : null;
       if (on) {
+        // 글을 실제로 받아 본다. 문제가 있으면 잠깐 뜨는 알림이 아니라 이 자리에 까닭과 할 일을 남긴다
+        const checkBtn = A.cfg.provider === 'relay' ? null : U.btn(bad ? '다시 확인' : '연결 확인', { small: true, kind: bad ? 'primary' : '', onClick: async (e) => {
+          const b = e.currentTarget;
+          b.disabled = true;
+          b.textContent = '확인 중…';
+          let r = null;
+          try { r = await A.verify(); } catch (err) { r = null; }
+          if (r && r.ok) U.toast(`잘 연결되었습니다. 응답까지 ${(r.ms / 1000).toFixed(1)}초`);
+          paint();
+        } });
+        if (bad) {
+          return h('div', { class: 'notice warn ai-status' }, S.icon('alert', 17),
+            h('div', { class: 'grow' }, h('div', { class: 'small' }, A.label()), U.trouble(bad), h('div', { class: 'row tight' }, checkBtn, nextBtn)));
+        }
         return h('div', { class: 'notice info ai-status' }, S.icon('check', 17), h('div', { class: 'grow' }, h('b', null, '연결됨 · '), A.label()),
-          h('div', { class: 'row tight' }, A.cfg.provider === 'relay' ? null : U.btn('연결 확인', { small: true, onClick: async (e) => {
-            const b = e.currentTarget;
-            const old = b.textContent;
-            b.disabled = true;
-            b.textContent = '확인 중…';
-            try { const r = await A.test(); U.toast(`잘 연결되었습니다. 응답까지 ${(r.ms / 1000).toFixed(1)}초`); } catch (err) { U.fail(err); }
-            b.textContent = old;
-            b.disabled = false;
-          } }), nextBtn));
+          h('div', { class: 'row tight' }, checkBtn, nextBtn));
       }
       return h('div', { class: 'notice ai-status' + (o.message ? ' warn' : ' info') }, S.icon(o.message ? 'alert' : 'info', 17),
         h('div', { class: 'grow' }, o.message ? o.message : h('span', null, h('b', null, 'AI는 선택입니다. '), '연결하지 않아도 기준 문장으로 초안이 만들어지고, 연결하면 학생마다 다른 문장으로 다듬어 줍니다.')), nextBtn);

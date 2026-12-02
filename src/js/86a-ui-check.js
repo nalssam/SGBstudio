@@ -102,6 +102,7 @@
     const list = S.overlapPlan(before);
     if (!list.length) { U.toast('바꿀 수 있는 겹치는 글이 없습니다.'); return; }
     let aiDone = 0;
+    let aiErr = null; // AI가 멈춘 까닭(크레딧·한도 등 할 일이 있는 문제)은 끝난 뒤 창으로 알린다
     if (S.ai.connected()) {
       const st = store.state;
       const ctl = new AbortController();
@@ -119,14 +120,15 @@
           ctx: { classLine: S.ai.classLine(), labels: st.scale.labels, tones: st.scale.tones, limit: '', len: '글마다 초안과 비슷한 길이(초안의 0.8~1.2배)' },
           workers: pid === 'openai' || pid === 'anthropic' ? 3 : pid === 'claude' ? 2 : 1, budget: (pid === 'claude' || pid === 'anthropic' ? 700 : 500) * Math.max(1, st.opts.batch || 4) * S.ai.batchScale(),
           onProgress: (done, total) => prog.set(done, total, `${total}개 가운데 ${done}개를 바꿨습니다.`),
-          onWait: (sec) => prog.note(`요청 한도에 걸려 ${sec}초 기다립니다.`),
+          onWait: U.waitNote(prog),
         });
         aiDone = stat.done;
         prog.close();
       } catch (e) {
         prog.close();
         if (e && e.stat) aiDone = e.stat.done || 0;
-        if (!(e && e.aborted)) U.toast('AI 연결에 문제가 있어 남은 글은 규칙으로 바꿉니다.', 'bad');
+        if (e && e.hint) aiErr = e;
+        else if (!(e && e.aborted)) U.toast('AI 연결에 문제가 있어 남은 글은 규칙으로 바꿉니다.', 'bad');
       }
     }
     // AI가 못 바꾼 글과 AI가 없을 때: 규칙으로 바꾼다
@@ -136,10 +138,15 @@
     const after = S.audit();
     const sameN = (x) => x.same.reduce((n, g) => n + g.nos.length - 1, 0);
     S.app.refresh();
-    if (!aiDone && !ruleDone) { U.toast(S.ai.connected() ? '바꾸지 못했습니다. AI 연결을 확인해 주세요.' : '똑같은 글은 없습니다. 비슷한 쌍은 AI를 연결하면 서로 다른 문장으로 바꿀 수 있습니다.'); return; }
+    if (!aiDone && !ruleDone) {
+      if (aiErr) U.aiTrouble(aiErr);
+      else U.toast(S.ai.connected() ? '바꾸지 못했습니다. AI 연결을 확인해 주세요.' : '똑같은 글은 없습니다. 비슷한 쌍은 AI를 연결하면 서로 다른 문장으로 바꿀 수 있습니다.');
+      return;
+    }
     let msg = `글 ${aiDone + ruleDone}개를 다른 문장으로 바꿨습니다${aiDone ? ` (AI ${aiDone}개${ruleDone ? ` · 규칙 ${ruleDone}개` : ''})` : ''}. 똑같은 글 ${sameN(before)}개 → ${sameN(after)}개`;
     msg += aiDone ? ` · 비슷한 쌍 ${before.pairs.length} → ${after.pairs.length}.` : '. 뜻과 수준은 그대로 두고 문장 차례·끝맺음·낱말을 바꿨습니다. 비슷한 쌍까지 줄이려면 AI를 연결한 뒤 다시 눌러 주세요.';
     U.toast(msg);
+    if (aiErr) U.aiTrouble(aiErr);
   }
   S.fixOverlap = fixOverlap;
 

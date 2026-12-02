@@ -206,6 +206,11 @@
     let cap = budget || 2000; // 한 번에 받을 글의 양. 답이 잘리면 줄이고, 그 뒤의 과목들도 줄인 크기로 받는다
     let open = () => {};
     const gate = new Promise((res) => { open = res; });
+    // 한도에 걸려 기다린 뒤로는 한 줄로 서서 보낸다(여러 과목이 한꺼번에 다시 몰려 또 걸리지 않게)
+    let slow = false;
+    let line = Promise.resolve();
+    const waited = (sec, e) => { slow = true; if (onWait) onWait(sec, e); };
+    const inLine = (fn) => { const run = line.then(fn, fn); line = run.catch(() => {}); return run; };
 
     // 과목 하나를 처음부터 끝까지(겹치는 글은 다음 차례에 다시)
     const runSubject = async (mine) => {
@@ -219,7 +224,8 @@
           let out = null;
           stat.calls += 1;
           try {
-            const text = await ask({ system: A.SYSTEM, user: P.prompt(parts, Object.assign({}, ctx, { avoid })), signal, onWait, maxTokens: 6000, temperature: 0.9 });
+            const send = () => ask({ system: A.SYSTEM, user: P.prompt(parts, Object.assign({}, ctx, { avoid })), signal, onWait: waited, maxTokens: 6000, temperature: 0.9 });
+            const text = await (slow ? inLine(send) : send());
             open(); // 첫 답을 받았다: 다른 과목도 함께 시작한다
             out = A.parseJson(text);
           } catch (e) {

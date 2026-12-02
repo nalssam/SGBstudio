@@ -96,7 +96,8 @@
         resume,
         h('div', { class: 'gate-foot' },
           h('span', null, S.icon('lock', 14), '로그인 없음 · 학생 이름 없이 번호로만 · 자료는 이 브라우저에만'),
-          h('span', null, S.icon('shield', 14), '평가는 선생님이, 문장은 초안까지. AI 글은 사실과 대조해 고친 뒤 옮깁니다.'))));
+          h('span', null, S.icon('shield', 14), '평가는 선생님이, 문장은 초안까지. AI 글은 사실과 대조해 고친 뒤 옮깁니다.'),
+          h('span', { class: 'ver', title: '지금 열린 판 번호' }, 'v' + S.version))));
     },
   };
 

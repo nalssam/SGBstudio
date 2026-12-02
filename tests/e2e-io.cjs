@@ -13,6 +13,7 @@ const json = (route, body, status, headers) => route.fulfill({ status: status ||
 
 // 지시문을 읽고 그럴듯한 답을 만든다
 function mockAnswer(prompt) {
+  if (!/\[작업\]/.test(prompt)) return '연결됨'; // 연결할 때 글이 오는지 받아 보는 짧은 요청
   const task = (/\[작업\] (.+)/.exec(prompt) || [])[1] || '';
   const lines = prompt.split('\n');
   const inputLine = lines.find((l) => /^(\{|\[\{)/.test(l.trim()));
@@ -290,6 +291,7 @@ function mockAnswer(prompt) {
   {
     const page = await newPage();
     const seen = [];
+    const probes = [];
     let fail429 = 1;
     await page.route('https://openrouter.ai/api/v1/models', (r) => json(r, { data: [
       { id: 'paid/model-x', name: 'Paid X', created: 30, pricing: { prompt: '0.000002', completion: '0.000004' }, architecture: { modality: 'text->text' } },
@@ -301,6 +303,7 @@ function mockAnswer(prompt) {
       const req = r.request();
       if (req.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
       const body = JSON.parse(req.postData());
+      if (!/\[작업\]/.test(body.messages[1].content)) { probes.push(body); return json(r, { choices: [{ message: { role: 'assistant', content: '연결됨' } }] }); } // 연결할 때 받아 보는 짧은 요청
       seen.push({ url: req.url(), headers: req.headers(), body });
       if (fail429 > 0) { fail429 -= 1; return json(r, { error: { message: 'Rate limit exceeded' } }, 429, { 'retry-after': '1' }); }
       return json(r, { choices: [{ message: { role: 'assistant', content: mockAnswer(body.messages[1].content) } }] });
@@ -315,6 +318,7 @@ function mockAnswer(prompt) {
     await page.waitForFunction(() => /47회/.test(document.querySelector('.ai-panel').textContent));
     check('오늘 남은 무료 요청 수를 보여 준다', true);
     await shot(page, '42-ai-connected');
+    check('연결할 때 짧은 글을 받아 보고 연결됐다고 알린다', probes.length === 1 && /'연결됨'이라고만/.test(probes[0].messages[1].content), `받아 본 횟수 ${probes.length}`);
     check('연결되면 위에 연결됨을 보이고 다음 단계로 안내한다', /연결됨/.test(await page.locator('.ai-status').textContent()) && (await page.locator('.ai-status .btn', { hasText: '다음: 학생 자료' }).count()) === 1);
     await page.evaluate(() => { for (const p of SGB.ai.PROVIDERS) p.gap = 0; SGB.sleep = () => Promise.resolve(); });
 
@@ -458,7 +462,7 @@ function mockAnswer(prompt) {
     await connect('ChatGPT', 'sk-openai-test');
     check('OpenAI: 쓸 만한 모델을 고른다', (await page.evaluate(() => SGB.ai.cfg.model)) === 'gpt-6-mini');
     d = await polishOne();
-    check('OpenAI: 요청 모양', cap.openai && cap.openai.headers.authorization === 'Bearer sk-openai-test' && !('temperature' in cap.openai.body) && /다듬은 문장임/.test(d.t));
+    check('OpenAI: 요청 모양(생각은 가장 낮게, max_tokens 없이)', cap.openai && cap.openai.headers.authorization === 'Bearer sk-openai-test' && cap.openai.body.reasoning_effort === 'none' && cap.openai.body.temperature === 0.9 && !('max_tokens' in cap.openai.body) && /다듬은 문장임/.test(d.t), cap.openai && JSON.stringify({ e: cap.openai.body.reasoning_effort, t: cap.openai.body.temperature }));
     check('서비스별 연결 콘솔 오류 없음', page.errors.length === 0, page.errors.join(' | '));
     await page.context().close();
   }
@@ -667,6 +671,7 @@ function mockAnswer(prompt) {
     await page.route('https://openrouter.ai/api/v1/key', (r) => json(r, { data: {} }));
     await page.route('https://openrouter.ai/api/v1/chat/completions', (r) => {
       if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
+      if (!/\[작업\]/.test(JSON.parse(r.request().postData()).messages[1].content)) return json(r, { choices: [{ message: { role: 'assistant', content: '연결됨' } }] }); // 연결할 때 받아 보는 짧은 요청
       hits.or += 1;
       return json(r, { error: { message: 'Rate limit exceeded' } }, 429, { 'retry-after': '1' });
     });

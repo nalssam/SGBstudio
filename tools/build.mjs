@@ -27,13 +27,14 @@ function artJs() {
   }
   return 'window.SGB_ART = ' + JSON.stringify(out) + ';';
 }
+const VERSION = JSON.parse(read('package.json')).version; // 화면 아래에 보이는 판 번호
 const jsFiles = readdirSync(join(root, 'src/js')).filter((f) => f.endsWith('.js')).sort();
 const js = [
   '/* fflate (MIT) — https://github.com/101arrowz/fflate */\n' + read('vendor/fflate.min.js'),
   read('data/bank.js'),
   read('data/bank2.js'),
   artJs(),
-  ...jsFiles.map((f) => `/* ── ${f} ── */\n` + read('src/js/' + f)),
+  ...jsFiles.map((f) => `/* ── ${f} ── */\n` + read('src/js/' + f).replace(/S\.version = '[^']*';/, `S.version = '${VERSION}';`)),
 ].join('\n;\n');
 
 const FONT = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap">';

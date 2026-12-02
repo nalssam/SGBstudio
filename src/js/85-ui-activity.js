@@ -43,7 +43,7 @@
           },
         };
       });
-      await S.ai.runBatches(batches, { signal: ctl.signal, onProgress: (i, n) => prog.set(i, n), onWait: (s) => prog.note(`요청 한도에 걸려 ${s}초 기다립니다.`) });
+      await S.ai.runBatches(batches, { signal: ctl.signal, onProgress: (i, n) => prog.set(i, n), onWait: U.waitNote(prog) });
       prog.close();
       U.toast(`${done}명의 글을 다듬었습니다. 읽어 보고 학생에 맞게 고쳐 주세요.`);
     } catch (e) { prog.close(); U.fail(e); }
