@@ -1,6 +1,6 @@
 {
   "name": "saenggibu-draft-studio",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "description": "성취기준과 평가 기준에 따라 수준을 정하면 생활기록부 초안이 이어지는 교사용 도구",
   "license": "MIT",

@@ -8,7 +8,7 @@
     elem: { subj: 0, act: 0, auto: 0, club: 0, career: 0, serve: 50, beh: 0, free: 0 },
     mid: { subj: 500, act: 500, auto: 500, club: 500, career: 500, serve: 50, beh: 300, free: 1000 },
     high: { subj: 500, act: 500, auto: 500, club: 500, career: 500, serve: 50, beh: 300, free: 0 },
-    // 유치원: 유아발달상황 최대 500자(1,500Byte) — 2025 유치원생활기록부 기재요령
+    // 유치원: 유아발달상황 최대 500자(1,500Byte) — 2026 유치원생활기록부 기재요령
     kinder: { subj: 0, act: 0, auto: 0, club: 0, career: 0, serve: 0, beh: 500, free: 0, daily: 0 },
   };
 
@@ -40,7 +40,7 @@
       behNav: '행특', behTitle: '행동특성 및 종합의견',
       scale: 'ae', roles: true,
     },
-    // 유치원: 유아발달상황 하나를 5개 영역 관찰로 쓴다(2025 유치원생활기록부 기재요령 제10조)
+    // 유치원: 유아발달상황 하나를 5개 영역 관찰로 쓴다(2026 유치원생활기록부 기재요령)
     kinder: {
       id: 'kinder', name: '유치원', short: '유아', tone: 'orange', icon: 'star',
       tagline: '누리과정 5개 영역 관찰로 유아발달상황을',
