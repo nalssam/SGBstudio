@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><title>가짜 나이스: 표 한 개</title>
+<!-- 나이스 '행동특성 및 종합의견'처럼: 줄마다 번호·이름·입력 칸·바이트. 3번은 전출로 줄이 없고, 순번과 번호가 다르다. 입력은 keyup에서만 바이트를 센다 -->
+<body style="font:14px sans-serif">
+<div class="title">행동특성 및 종합의견</div>
+<select><option>2026</option></select>
+<div style="height:300px;overflow:auto" id="wrap"><table id="grid"><thead><tr><th></th><th>순번</th><th>번호</th><th>성명</th><th>행동특성 및 종합의견</th><th>글자수</th></tr></thead><tbody></tbody></table></div>
+<button>저장</button>
+<script>
+var names=['김라희','김세준','박도윤','김한우','명수연','문가영','박규현','배성호','서민준','서지우','심윤','이선','이하린','이준호','이지원','김예원','최지아','황민서','장서윤','정우진','한지호'];
+var tb=document.querySelector('tbody'); var seq=0;
+names.forEach(function(n,i){ var no=i+1; if(no===3) return; seq++;
+ var tr=document.createElement('tr');
+ tr.innerHTML='<td><input type="checkbox"></td><td>'+seq+'</td><td>'+no+'</td><td><a href="#">'+n+'</a></td><td><textarea style="width:420px;height:40px">'+(no===5?'이미 쓴 글':'')+'</textarea></td><td><span class="b">0 Byte</span></td>';
+ tb.appendChild(tr);
+ var ta=tr.querySelector('textarea'), b=tr.querySelector('.b');
+ var count=function(){ var s=ta.value,x=0; for(var k=0;k<s.length;k++) x+= s.charCodeAt(k)>127?3:1; b.textContent=x+' Byte'; ta.dataset.committed=ta.value; };
+ ta.addEventListener('keyup',count); count();
+});
+</script>

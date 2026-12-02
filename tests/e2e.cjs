@@ -235,7 +235,12 @@ const check = (name, ok, extra) => { if (!ok) failed += 1; console.log(`${ok ? '
   check('번호를 누르면 전출 등·목록에 줄 없음으로 바뀐다', before !== after && after.split(',')[2] === 'm' && after.split(',')[4] === 'g', before + ' → ' + after);
   const ahk = await page.evaluate(() => { const n = SGB.store.state.neis; const t = SGB.buildExportTable(); const ci = Math.max(0, t.cols.findIndex((c) => c.id === n.col)); const plan = SGB.neis.plan(t, ci, n, { limit: () => 0, bytes: SGB.ko.bytes }); return SGB.neis.script(plan, n, { klass: SGB.store.classLabel() }); });
   check('스크립트: BOM·v2 선언·건너뜀 줄', ahk.charCodeAt(0) === 0xfeff && /#Requires AutoHotkey v2\.0/.test(ahk) && /SgbRow\(3, "s"\)/.test(ahk) && /SgbRow\(5, "g"\)/.test(ahk));
+  // 바로 넣기(즐겨찾기 단추): 끌어다 놓을 단추와 나이스용 복사
+  check('바로 넣기: 즐겨찾기 단추(javascript:)와 나이스용 복사 단추가 있다', (await page.locator('.neis-card a.neis-mark').getAttribute('href')).startsWith('javascript:') && await page.getByRole('button', { name: '나이스용 복사' }).count() === 1);
+  const pay = await page.evaluate(async () => { const t = SGB.buildExportTable(); const n = SGB.store.state.neis; const ci = Math.max(0, t.cols.findIndex((c) => c.id === n.col)); return SGB.neis.payload(SGB.neis.plan(t, ci, n, {}), {}); });
+  check('나이스용 복사: 번호와 글만 담는다(이름 없음)', pay.startsWith('SGBNEIS1') && JSON.parse(pay.slice(8)).items.every((x) => Object.keys(x).join() === 'no,text'));
   await shot('10b-neis');
+  await page.locator('.neis-card details.neis-ahk > summary').click();
   await page.locator('.neis-card .seg button', { hasText: '↓' }).click();
   check('이동 키를 ↓로 바꾸면 스크립트에 반영된다', await page.evaluate(() => SGB.neis.nextKeys(SGB.store.state.neis)) === '{Down}');
   // 스크립트 내려받기: UTF-8(BOM)·CRLF 파일로 저장된다

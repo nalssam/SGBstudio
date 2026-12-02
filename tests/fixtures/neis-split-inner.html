@@ -1,0 +1,35 @@
+<!doctype html><meta charset="utf-8">
+<!-- 번호·이름과 입력 칸이 서로 다른 div 격자에 그려지는 화면(줄 높이로만 이어진다). 교과 선택 상자가 있다. 줄 일부는 스크롤해야 그려진다 -->
+<body style="font:14px sans-serif;margin:0">
+<h3 class="title">학기말종합의견</h3>
+교과 <select><option>국어</option><option selected>사회</option></select>
+<div style="display:flex">
+ <div id="left" style="width:160px"></div>
+ <div id="right" style="height:420px;overflow:auto;width:700px"><div id="inner" style="position:relative"></div></div>
+</div>
+<script>
+var N=25, H=60;
+var left=document.getElementById('left'), inner=document.getElementById('inner'), right=document.getElementById('right');
+inner.style.height=(N*H)+'px';
+function draw(){
+ // 보이는 줄만 그린다(가상 스크롤). 왼쪽 번호·이름도 같은 높이로 맞춰 그린다
+ var top=right.scrollTop, a=Math.floor(top/H), b=Math.min(N, a+Math.ceil(420/H)+1);
+ inner.querySelectorAll('.r').forEach(function(r){ if(+r.dataset.i<a||+r.dataset.i>=b) r.remove(); });
+ left.innerHTML='';
+ for(var i=a;i<b;i++){
+  if(!inner.querySelector('.r[data-i="'+i+'"]')){
+   var r=document.createElement('div'); r.className='r'; r.dataset.i=i;
+   r.style.cssText='position:absolute;left:0;top:'+(i*H)+'px;height:'+H+'px;width:680px';
+   r.innerHTML='<textarea style="width:600px;height:48px"></textarea>';
+   var saved=(window.store||(window.store={}))[i]; if(saved) r.querySelector('textarea').value=saved;
+   r.querySelector('textarea').addEventListener('change',function(e){ store[this.parentNode.dataset.i]=e.target.value; });
+   inner.appendChild(r);
+  }
+  var y=i*H-top+ (right.getBoundingClientRect().top-left.getBoundingClientRect().top);
+  var c=document.createElement('div'); c.style.cssText='position:absolute;height:'+H+'px;line-height:'+H+'px;top:'+(right.getBoundingClientRect().top+i*H-top)+'px';
+  c.innerHTML='<span>'+(i+1)+'</span> <span>학생'+String.fromCharCode(44032+i)+'</span>';
+  left.appendChild(c);
+ }
+}
+right.addEventListener('scroll',draw); draw();
+</script>
