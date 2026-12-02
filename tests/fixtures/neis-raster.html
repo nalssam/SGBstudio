@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>가짜 나이스: 번호·이름이 그림</title>
+<!-- 번호·이름을 캔버스에 그려 글자로 읽을 수 없는 화면. 맨 위에 모양이 다른 메모 칸이 하나 더 있다 -->
+<body style="font:14px sans-serif">
+<textarea class="memo" style="width:300px;height:30px">메모</textarea>
+<div id="list"></div>
+<script>
+var list=document.getElementById('list');
+for(var i=1;i<=21;i++){
+ var r=document.createElement('div'); r.className='raster-row'; r.style.cssText='display:flex;gap:8px;margin:4px 0';
+ var c=document.createElement('canvas'); c.width=120; c.height=40; var g=c.getContext('2d'); g.font='16px sans-serif'; g.fillText(i+'  학생',10,25);
+ var t=document.createElement('textarea'); t.className='comment-box'; t.style.cssText='width:500px;height:40px';
+ r.appendChild(c); r.appendChild(t); list.appendChild(r);
+}
+</script>

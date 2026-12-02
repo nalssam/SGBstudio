@@ -82,6 +82,31 @@ const plan = (title, nos) => ({ col: { id: 'beh', title }, items: nos.map((no) =
     await page.close();
   }
 
+  // ── 2-2) 번호·이름이 그림으로만 있는 화면: 위에서부터 차례대로 ──
+  {
+    const page = await browser.newPage();
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(url + '/neis-raster.html');
+    await press(page);
+    const nos = Array.from({ length: 21 }, (_, i) => i + 1);
+    const pl = plan('행동특성 및 종합의견', nos.filter((n) => n !== 3)); // 3번은 초안이 없다(칸만 건너뛴다)
+    pl.items.splice(2, 0, { no: 3, act: 's', why: 'blank' });
+    pl.items = pl.items.filter((it) => it.no !== 99);
+    await paste(page, N.payload(pl, {}));
+    const p1 = await panel(page);
+    check('번호를 읽지 못하면 차례대로 넣기를 권한다', /위에서부터 차례대로 넣기/.test(p1) && /학생 번호를 읽지 못했습니다/.test(p1));
+    await page.locator('#sgb-neis-panel [data-a="order"]').click();
+    const p2 = await panel(page);
+    check('차례대로: 모양이 다른 메모 칸은 빼고 칸 수와 학생 수를 맞춘다', /칸 21개 · 나이스 목록 학생 21명/.test(p2) && !/수가 다릅니다/.test(p2), p2.replace(/\n/g, ' / ').slice(0, 200));
+    await page.locator('#sgb-neis-panel [data-a="all"]').click();
+    await page.waitForFunction(() => /넣었습니다/.test(document.getElementById('sgb-neis-panel').innerText));
+    const vals = await page.evaluate(() => Array.from(document.querySelectorAll('textarea.comment-box')).map((t) => t.value));
+    const bad = vals.map((v, i) => [i + 1, v]).filter(([no, v]) => (no === 3 ? v !== '' : !v.startsWith(no + '번')));
+    check('차례대로: 초안 없는 3번 칸은 비우고 나머지는 제 줄에 넣는다', !bad.length, JSON.stringify(bad.slice(0, 3)));
+    check('차례대로: 메모 칸은 건드리지 않는다', (await page.evaluate(() => document.querySelector('textarea.memo').value)) === '메모');
+    await page.close();
+  }
+
   // ── 3) 칸이 없는 화면 ──
   {
     const page = await browser.newPage();
