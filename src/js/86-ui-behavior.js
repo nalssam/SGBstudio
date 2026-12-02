@@ -81,7 +81,7 @@
         store.touch();
         const d = store.draft('beh', null, no);
         S.clear(hint);
-        if (!d || !d.t || d.src === 'rule') editor.setText(E.behaviorDraft(no), 'rule');
+        if (!d || !d.t || d.src === 'rule' || d.src === 'vary') editor.setText(E.behaviorDraft(no), 'rule');
         else hint.appendChild(U.notice('info', 'refresh', '키워드나 메모를 바꿨습니다. 지금 초안은 손본 글이라 그대로 두었습니다. ',
           h('button', { type: 'button', class: 'btn ghost small', onClick: () => { editor.setText(E.behaviorDraft(no), 'rule'); S.clear(hint); } }, '키워드로 다시 만들기')));
         paintPane();
@@ -129,7 +129,7 @@
               U.field('관찰 메모', note))),
           h('section', { class: 'card' },
             h('div', { class: 'draft-head', style: { 'margin-bottom': '10px' } }, S.tile('edit', 'gray', 34), h('h3', null, '초안'), h('span', { class: 'grow' }),
-              h('label', { class: 'row tight small muted' }, h('input', { type: 'checkbox', checked: st.opts.semTag, onChange: (e) => { st.opts.semTag = e.target.checked; store.touch(); const d = store.draft('beh', null, no); if (!d || !d.t || d.src === 'rule') editor.setText(E.behaviorDraft(no), 'rule'); } }), `(${st.meta.semester}학기) 표기`),
+              h('label', { class: 'row tight small muted' }, h('input', { type: 'checkbox', checked: st.opts.semTag, onChange: (e) => { st.opts.semTag = e.target.checked; store.touch(); const d = store.draft('beh', null, no); if (!d || !d.t || d.src === 'rule' || d.src === 'vary') editor.setText(E.behaviorDraft(no), 'rule'); } }), `(${st.meta.semester}학기) 표기`),
               U.btn('키워드로 다시 만들기', { small: true, icon: 'refresh', onClick: () => { editor.setText(E.behaviorDraft(no), 'rule'); S.clear(hint); } }),
               U.btn('AI로 쓰기', { small: true, kind: 'soft', icon: 'wand', onClick: () => write([no]) })),
             hint, editor),

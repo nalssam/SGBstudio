@@ -34,6 +34,11 @@
   };
 
   // ── 초안 만들기 ─────────────────────────────────────────────────────
+  // 점검에서 다른 학생과 겹치지 않게 규칙으로 바꿔 쓴 글('vary')이 아직 유효한가: 바꾸기 전 글(base)이 지금의 기준 문장과 같으면 그대로 둔다.
+  // 평가·분량이 바뀌어 기준 문장이 달라졌으면 손대지 않은 초안처럼 새로 만든다
+  const variedOk = (cur, info) => !!(cur && cur.src === 'vary' && cur.t && cur.base === info.t && (cur.fill || 0) === info.assumed);
+  const auto = (cur) => !!cur && (cur.src === 'rule' || cur.src === 'vary');
+
   // 기준 문장으로 초안 만들기. 손본 초안(직접 고침·AI가 다듬음)은 overwrite일 때만 바꾼다.
   function makeDrafts(nos, overwrite) {
     let made = 0;
@@ -41,9 +46,10 @@
     for (const s of store.state.subjects) {
       for (const no of nos) {
         const cur = store.draft('subj', s.id, no);
-        if (cur && cur.t && !overwrite && cur.src !== 'rule') { kept += 1; continue; }
+        if (cur && cur.t && !overwrite && !auto(cur)) { kept += 1; continue; }
         const info = E.subjectInfo(s, no);
         if (!info.t) continue;
+        if (!overwrite && variedOk(cur, info)) { cur.stale = false; continue; }
         if (cur && cur.t === info.t && cur.src === 'rule' && !cur.stale && (cur.fill || 0) === info.assumed) continue;
         store.setDraft('subj', s.id, no, { t: info.t, src: 'rule', stale: false, fill: info.assumed });
         made += 1;
@@ -60,13 +66,15 @@
       if (!bag) continue;
       for (const no of store.students()) {
         const cur = bag[no];
-        if (!cur || !cur.t || cur.src !== 'rule') continue;
+        if (!cur || !cur.t || !auto(cur)) continue;
         const info = E.subjectInfo(s, no);
-        if (info.t === cur.t && (cur.fill || 0) === info.assumed && !cur.stale) continue;
+        if (variedOk(cur, info)) { cur.stale = false; continue; } // 다르게 바꾼 글: 기준 문장이 그대로면 되돌리지 않는다
+        if (cur.src === 'rule' && info.t === cur.t && (cur.fill || 0) === info.assumed && !cur.stale) continue;
         store.setDraft('subj', s.id, no, { t: info.t, src: 'rule', stale: false, fill: info.assumed }); // 쓸 글이 없어지면 초안도 비운다
       }
     }
   }
+  S.syncSubjectDrafts = syncRule;
 
   // 단추 한 번: 전체 학생 × 전체 과목
   function makeAll(overwrite) {
@@ -189,6 +197,7 @@
       if (!d || !d.t) return;
       if (d.src === 'ai') tags.appendChild(h('span', { class: 'tag accent', title: 'AI가 다듬은 초안입니다. 관찰한 사실과 대조해 고친 뒤 옮기세요.' }, 'AI 초안 · 사실 대조'));
       else if (d.src === 'edit') tags.appendChild(U.tag('직접 고침'));
+      else if (d.src === 'vary') tags.appendChild(h('span', { class: 'tag', title: '점검에서 다른 학생과 겹치지 않게 문장 차례·끝맺음·낱말을 바꿔 쓴 글입니다. 뜻과 수준은 기준 문장과 같고, 평가를 바꾸면 새 수준에 맞춰 다시 만들어집니다.' }, '다르게 바꿈'));
       if (E.assumed(subject, no)) tags.appendChild(h('span', { class: 'tag warn', title: '평가를 입력하지 않은 항목은 기본 단계의 기준 문장으로 썼습니다. 평가 입력에서 수준을 정하면 바뀝니다.' }, `미평가 · '${labels[fill == null ? store.defaultFill() : fill]}' 기준`));
       const n = same ? same.get(S.polish.norm(d.t)) || 0 : 0;
       if (n > 1) tags.appendChild(h('span', { class: 'tag', title: 'AI 다듬기를 하면 학생마다 다른 문장으로 바뀝니다.' }, `같은 글 ${n}명`));

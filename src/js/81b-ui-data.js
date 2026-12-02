@@ -141,8 +141,9 @@
     if (views.includes('behavior')) {
       for (const no of nos) {
         const cur = store.draft('beh', null, no);
-        if (cur && cur.t && cur.src !== 'rule') continue;
+        if (cur && cur.t && cur.src !== 'rule' && cur.src !== 'vary') continue;
         const t = E.behaviorDraft(no);
+        if (cur && cur.src === 'vary' && cur.base === t) continue; // 점검에서 다르게 바꾼 글: 키워드가 그대로면 되돌리지 않는다
         if (t && (!cur || cur.t !== t)) { store.setDraft('beh', null, no, { t, src: 'rule' }); beh += 1; }
       }
     }

@@ -19,6 +19,19 @@
   const limitKindOf = (area) => (area === 'serve' ? 'serve' : area === 'free' ? 'free' : area);
   S.areaName = areaName;
   const textOf = (area, no) => { const d = store.draft('act', area, no); return (d && d.t) || ''; };
+  // 예시 문장이 글에 들어 있는가. 점검에서 다른 학생과 겹치지 않게 바꿔 쓴 꼴(끝맺음·낱말을 바꾼 문장, 앞에 붙은 이음말)도 같은 문장으로 알아본다
+  const LINKED = /^(?:또한|아울러|이와 함께|더불어) /;
+  const formKeys = new Map();
+  const keysOf = (sentence) => {
+    if (!formKeys.has(sentence)) {
+      const P = S.polish;
+      formKeys.set(sentence, new Set(P ? [sentence].concat(P.forms(sentence, { max: 80 })).map(P.norm) : []));
+    }
+    return formKeys.get(sentence);
+  };
+  const isSame = (x, sentence) => { const P = S.polish; return !!P && keysOf(sentence).has(P.norm(x.replace(LINKED, ''))); };
+  const hasSentence = (text, sentence) => K.hasSentence(text, sentence) || K.splitSentences(text).some((x) => isSame(x, sentence));
+  const removeSentence = (text, sentence) => (K.hasSentence(text, sentence) ? K.removeSentence(text, sentence) : K.joinSentences(K.splitSentences(text).filter((x) => !isSame(x, sentence))));
 
   async function polish(area, nos) {
     if (!U.needAi()) return;
@@ -167,18 +180,18 @@
       const toggle = (sentence) => {
         const list = nos();
         if (!list.length) { U.toast('먼저 학생 번호를 골라 주세요.'); return; }
-        const all = list.every((no) => K.hasSentence(textOf(area, no), sentence));
+        const all = list.every((no) => hasSentence(textOf(area, no), sentence));
         for (const no of list) {
           const cur = textOf(area, no);
-          const has = K.hasSentence(cur, sentence);
-          if (all) store.setDraft('act', area, no, { t: K.removeSentence(cur, sentence), src: 'rule' });
+          const has = hasSentence(cur, sentence);
+          if (all) store.setDraft('act', area, no, { t: removeSentence(cur, sentence), src: 'rule' });
           else if (!has) store.setDraft('act', area, no, { t: K.addSentence(cur, sentence), src: 'rule' });
         }
         paint();
       };
       const sentBtn = (s, removable) => {
         const list = nos();
-        const have = list.filter((no) => K.hasSentence(textOf(area, no), s)).length;
+        const have = list.filter((no) => hasSentence(textOf(area, no), s)).length;
         const on = list.length > 0 && have === list.length;
         const b = h('button', { type: 'button', class: 'sent' + (have > 0 && !on ? ' mixed' : ''), 'aria-pressed': String(on), onClick: () => toggle(s) }, h('span', { class: 'box' }, S.icon('check', 13)), h('span', { class: 'grow' }, s));
         if (!removable) return b;

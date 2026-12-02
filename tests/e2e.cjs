@@ -209,7 +209,7 @@ const check = (name, ok, extra) => { if (!ok) failed += 1; console.log(`${ok ? '
   const audit = await page.evaluate(() => { const a = SGB.audit(); return { pairs: a.pairs.length, filled: a.filled }; });
   check('점검: 비슷한 글 쌍을 찾는다(예시 자료는 같은 기준 문장이 많다)', audit.pairs > 0, JSON.stringify(audit));
   await shot('09b-check');
-  await page.locator('.issue, .pair .btn').first().click();
+  await page.locator('.issue, .pair .chip').first().click();
   await page.waitForTimeout(150);
   check('점검 항목을 누르면 고칠 화면으로 간다', ['subject', 'activity', 'behavior'].includes(await page.evaluate(() => SGB.app.view)));
 

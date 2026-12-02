@@ -458,6 +458,27 @@ button.chip:hover { border-color: var(--ink-3); }
 .pair-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
 .pair-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
 .pair-body p { font-size: 13px; line-height: 1.6; color: var(--ink-2); display: flex; gap: 8px; align-items: flex-start; }
+/* 학생끼리 겹치는 글: 요약 줄 · 다 바꾼 뒤의 표시 · 접어 둔 '글자가 많이 겹치는 글' · 결과 창 */
+.ov-head { flex-wrap: wrap; }
+.ov-head > .grow { flex: 1 1 14em; min-width: 0; }
+.ov-head > .btn { flex: none; margin-left: auto; white-space: nowrap; }
+.ov-sum { align-items: center; }
+.ov-state { line-height: 1.6; }
+.ov-clear { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-radius: 12px; background: var(--good-soft); color: var(--good); font-size: 13.5px; font-weight: 600; }
+.ov-near { border: 1px solid var(--line-2); border-radius: 14px; padding: 0 14px; }
+.ov-near > summary { display: flex; align-items: center; gap: 10px; padding: 12px 0; cursor: pointer; font-size: 14px; list-style: none; }
+.ov-near > summary > .tiny { white-space: nowrap; margin-left: auto; }
+.ov-near > summary::-webkit-details-marker { display: none; }
+.ov-near > summary::before { content: ''; width: 7px; height: 7px; border-right: 2px solid var(--ink-3); border-bottom: 2px solid var(--ink-3); transform: rotate(-45deg); transition: transform .15s; flex: none; margin-left: 2px; }
+.ov-near[open] > summary::before { transform: rotate(45deg); }
+.ov-near > p { margin: 0 0 12px; line-height: 1.6; }
+.ov-near > .issue-list { margin-bottom: 14px; }
+.ov-rows { display: grid; gap: 8px; }
+.ov-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 12px; background: var(--fill); font-size: 14px; }
+.ov-row .ov-from { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.ov-row > svg { color: var(--ink-3); }
+.ov-row b { font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: right; }
+.ov-row b.ok { color: var(--good); }
 
 /* 내보내기 */
 .th-copy { border: 0; background: transparent; font: inherit; font-weight: 650; color: inherit; display: inline-flex; gap: 6px; align-items: center; padding: 0; cursor: pointer; }

@@ -324,6 +324,14 @@
     store.touch();
     return bag[no];
   };
+  // 초안을 통째로 바꿔 놓는다(되돌리기에 쓴다). prev가 없으면 지운다
+  store.putDraft = (kind, key, no, prev) => {
+    const d = store.state.drafts;
+    const bag = kind === 'beh' ? d.beh : kind === 'act' ? (d.act[key] = d.act[key] || {}) : (d.subj[key] = d.subj[key] || {});
+    if (prev && prev.t) bag[no] = Object.assign({}, prev);
+    else delete bag[no];
+    store.touch();
+  };
 
   // 작성 현황
   store.progress = () => {

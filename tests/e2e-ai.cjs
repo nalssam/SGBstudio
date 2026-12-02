@@ -108,8 +108,9 @@ const answer = (user, n) => {
   // ── 2. 충전한 뒤: 정상 ───────────────────────────────────────────────────
   mode = 'ok';
   await page.locator('.ai-status').getByRole('button', { name: '연결 확인' }).click();
-  await page.waitForSelector('.toast');
-  check('정상: 잘 연결되었다고 알린다', /잘 연결되었습니다/.test(await page.locator('.toast').last().textContent()));
+  // 앞에서 띄운 알림이 아직 남아 있을 수 있어, 기다리는 알림이 뜰 때까지 본다
+  const okToast = await page.waitForSelector('.toast:has-text("잘 연결되었습니다")', { timeout: 8000 }).catch(() => null);
+  check('정상: 잘 연결되었다고 알린다', !!okToast, okToast ? '' : (await page.locator('.toast').allTextContents()).join(' | '));
   check('정상: 주의 표시가 사라진다', await page.locator('.pill-btn.warn').count() === 0 && await page.locator('.pill-btn.on').count() === 1);
   // 다시 연결: 직접 고른 모델은 그대로
   const again = page.locator('.ai-card').filter({ has: page.locator('h2', { hasText: 'ChatGPT' }) }).locator('.route[data-pid="openai"]');
