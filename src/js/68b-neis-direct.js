@@ -1,8 +1,13 @@
 /* 나이스에 바로 넣기(즐겨찾기 단추).
    - 생기부 사이트에서 '나이스용 복사'를 누르면 넣을 글(번호와 글만, 이름 없음)이 클립보드에 담긴다.
    - 나이스 입력 화면에서 즐겨찾기 막대의 단추를 누르면 작은 창이 뜨고, 붙여넣으면(Ctrl+V)
-     나이스 화면의 줄마다 번호를 읽어 그 번호의 입력 칸에 글을 넣는다. 키보드를 흉내 내지 않는다.
+     나이스 화면의 줄마다 번호를 읽어 그 번호의 입력 칸에 글을 넣는다. 키보드로 칸을 옮겨 다니지 않는다.
    - 저장은 선생님이 나이스의 [저장]을 직접 누른다. 인터넷으로 아무것도 보내지 않는다.
+   - 화면 두 갈래:
+     · 줄마다 글상자가 있는 화면: 글상자마다 같은 줄의 번호를 읽는다.
+     · 나이스 4세대 표(eXBuilder6): 고른 칸에만 글상자가 생기고 나머지 줄은 같은 모양의 그림(div)이다.
+       머리줄에서 '번호'와 글 칸의 가로 위치를 읽고, 줄마다 그 칸을 눌러 글상자를 연 뒤 넣고 나와서 확인한다.
+       화면에 보이는 줄만 그려지므로 표를 내려 가며 넣는다.
    단추 안에 들어가는 코드(run)는 바깥 것을 쓰지 않는 한 덩어리여야 한다(나이스 화면에서 그대로 돈다). */
 (function (root) {
   'use strict';
@@ -27,6 +32,7 @@
   function run(opts) {
     var O = opts || {};
     var W = O.win || window;
+    var VER = O.ver || '';
     var PANEL = 'sgb-neis-panel';
     var MARK = 'SGBNEIS1';
     var D = W.document;
@@ -183,6 +189,15 @@
       docs().forEach(function (d) {
         var ss = d.querySelectorAll('select');
         for (var i = 0; i < ss.length; i += 1) if (shown(ss[i]) && ss[i].selectedIndex >= 0 && !ss[i].closest('#' + PANEL)) out.push((ss[i].options[ss[i].selectedIndex].text || '').trim());
+        var cb = d.querySelectorAll('[role=combobox]');
+        for (var k = 0; k < cb.length; k += 1) {
+          var c = cb[k];
+          if (c.closest('#' + PANEL) || !shown(c)) continue;
+          var al = c.getAttribute('aria-label') || '';
+          var v = al.indexOf(',') >= 0 ? al.slice(al.lastIndexOf(',') + 1) : (c.value != null ? c.value : c.textContent);
+          v = String(v || '').replace(/\s+/g, ' ').trim();
+          if (v && v.length < 30) out.push(v);
+        }
       });
       return out;
     }
@@ -199,12 +214,324 @@
     function put(t, text) {
       var w = t.ownerDocument.defaultView;
       try { t.focus({ preventScroll: true }); } catch (e) { /* 무시 */ } // 칸으로 화면이 튀지 않게
-      var desc = Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype, 'value');
-      desc.set.call(t, text);
-      var fire = function (type, K) { try { t.dispatchEvent(K ? new w.KeyboardEvent(type, { bubbles: true, key: 'End', code: 'End' }) : new w.Event(type, { bubbles: true })); } catch (e) { /* 무시 */ } };
+      if (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT') {
+        var desc = Object.getOwnPropertyDescriptor((t.tagName === 'INPUT' ? w.HTMLInputElement : w.HTMLTextAreaElement).prototype, 'value');
+        desc.set.call(t, text);
+      } else t.textContent = text; // contenteditable
+      var fire = function (type, K) {
+        try { t.dispatchEvent(K ? new w.KeyboardEvent(type, { bubbles: true, key: 'End', code: 'End' }) : type === 'input' ? new w.InputEvent('input', { bubbles: true, inputType: 'insertFromPaste', data: text }) : new w.Event(type, { bubbles: true })); } catch (e) {
+          try { t.dispatchEvent(new w.Event(type, { bubbles: true })); } catch (e2) { /* 무시 */ }
+        }
+      };
       fire('keydown', 1); fire('input'); fire('keyup', 1); fire('change');
       try { t.blur(); } catch (e) { /* 무시 */ }
       fire('blur');
+    }
+
+    // ── 나이스 4세대 표: 고른 칸에만 글상자가 생기는 화면 ─────────────────
+    var ROWSEL = '.cl-grid-row,[role=row],tr';
+    var HEADNO = /^반?번호$/;
+    var NOTTX = /^(?:반?번호|순번|성명|이름|학생명|글자수|바이트|byte|위탁|참고자료|선택|비고|상태|구분|학년|반)$/i;
+    var WANTTX = /(종합의견|특기사항|세부능력|발달상황|활동상황|의견)/;
+    var clean = function (s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); };
+    var squash = function (s) { return String(s == null ? '' : s).replace(/[\s·ㆍ.\/()]/g, ''); };
+    // 머리 칸 이름: 한글·영문·숫자만(정렬 표시 ▲▼, 필수 표시 * 등을 뺀다)
+    var hkey = function (s) { return String(s == null ? '' : s).replace(/[^가-힣a-zA-Z0-9]/g, ''); };
+    var textOf = function (el) { return clean(el.innerText != null ? el.innerText : el.textContent); };
+    var rectOf = function (el) { return el.getBoundingClientRect(); };
+    // 줄의 칸들(보이는 것만). 칸을 한 겹 더 싼 줄도 있다
+    function kids(row) {
+      var cs = Array.prototype.slice.call(row.children);
+      while (cs.length === 1 && cs[0].children.length > 1) cs = Array.prototype.slice.call(cs[0].children);
+      return cs.filter(function (c) { var r = rectOf(c); return r.width > 0 && r.height > 0; });
+    }
+    // 칸의 글: 글상자가 열려 있으면 그 값, 아니면 보이는 글
+    function cellText(c) {
+      var t = c.querySelector('textarea,input[type=text],input:not([type])');
+      return t ? (t.value || '') : textOf(c);
+    }
+    function numOf(s) {
+      s = clean(s);
+      var m = /^(\d{1,2})\s*번?$/.exec(s) || /^\d{1,2}\s*[-.]\s*(\d{1,2})$/.exec(s) || /^\d{1,2}\s*[-.]\s*\d{1,2}\s*[-.]\s*(\d{1,2})$/.exec(s);
+      return m ? +m[1] : null;
+    }
+    function headScore(t, w) {
+      var title = hkey(data && data.title);
+      return (WANTTX.test(t) ? 2 : 0) + (title.length > 1 && t.indexOf(title) >= 0 ? 4 : 0) + (w > 240 ? 1 : 0);
+    }
+    // 머리줄: '번호' 칸과 글 칸이 함께 있는 줄
+    function heads() {
+      var out = [];
+      docs().forEach(function (d) {
+        var cand = Array.prototype.slice.call(d.querySelectorAll(ROWSEL));
+        var leaves = d.querySelectorAll('div,span,th,td,a,label');
+        for (var i = 0; i < leaves.length; i += 1) {
+          var e = leaves[i];
+          if (e.children.length > 1 || !HEADNO.test(hkey(e.textContent))) continue;
+          var r = e.closest(ROWSEL) || (e.parentElement && e.parentElement.parentElement);
+          if (r && cand.indexOf(r) < 0) cand.push(r);
+        }
+        cand.forEach(function (r) {
+          if (r.closest('#' + PANEL) || !r.getClientRects().length) return;
+          var cs = kids(r);
+          if (cs.length < 2 || cs.length > 40) return;
+          var no = null, tx = null, best = 0;
+          cs.forEach(function (c) {
+            var t = hkey(textOf(c));
+            if (!t || t.length > 30) return;
+            if (HEADNO.test(t)) { if (!no) no = c; return; }
+            if (NOTTX.test(t)) return;
+            var sc = headScore(t, rectOf(c).width);
+            if (sc > best) { best = sc; tx = c; }
+          });
+          if (no && tx) out.push({ doc: d, row: r, no: no, tx: tx, score: best });
+        });
+      });
+      out.sort(function (a, b) { return b.score - a.score || rectOf(b.tx).width - rectOf(a.tx).width; });
+      return out;
+    }
+    // 머리 칸과 가로로 가장 많이 겹치는 줄의 칸
+    function overX(row, b) {
+      var cs = kids(row), best = null, bw = 0;
+      for (var i = 0; i < cs.length; i += 1) {
+        var r = rectOf(cs[i]);
+        var w = Math.min(r.right, b.right) - Math.max(r.left, b.left);
+        if (w > bw) { bw = w; best = cs[i]; }
+      }
+      return bw >= Math.min(10, (b.right - b.left) / 3) ? best : null;
+    }
+    // 표 읽기: 줄마다 { no, cell(글 칸), vis(화면에 보여 누를 수 있음) }
+    var headMemo = null;
+    function grid() {
+      var H = headMemo;
+      if (!H || !H.row.isConnected || !H.no.isConnected || !H.tx.isConnected) H = headMemo = heads()[0] || null;
+      if (!H) return null;
+      var d = H.doc, w = d.defaultView;
+      var nb = rectOf(H.no), tb = rectOf(H.tx), hb = rectOf(H.row);
+      var host = H.row.closest('.cl-grid,[role=grid],[role=treegrid],table');
+      if (!host) { host = H.row.parentElement; for (var up = 0; up < 6 && host.parentElement && host.querySelectorAll(ROWSEL).length < 3; up += 1) host = host.parentElement; }
+      var nums = [], cells = [];
+      var rs = host.querySelectorAll(ROWSEL);
+      for (var i = 0; i < rs.length; i += 1) {
+        var r = rs[i];
+        if (r === H.row || r.contains(H.row) || H.row.contains(r) || r.querySelector(ROWSEL) || r.closest('#' + PANEL)) continue;
+        var rb = rectOf(r);
+        if (!rb.height || rb.top < hb.bottom - 2) continue;
+        var cy = (rb.top + rb.bottom) / 2;
+        var nc = overX(r, nb), tc = overX(r, tb);
+        if (nc) { var no = numOf(textOf(nc)); if (no != null) nums.push({ no: no, cy: cy, h: rb.height }); }
+        if (tc) cells.push({ cell: tc, row: r, cy: cy, h: rb.height });
+      }
+      // 번호와 글 칸을 같은 높이끼리 잇는다(같은 줄이거나, 앞 열이 따로 그려진 표)
+      var out = [];
+      nums.forEach(function (n) {
+        var best = null, bd = 1e9;
+        cells.forEach(function (c) { var dd = Math.abs(c.cy - n.cy); if (dd < bd) { bd = dd; best = c; } });
+        if (best && bd < Math.max(6, Math.min(n.h, best.h) / 2)) out.push({ no: n.no, cell: best.cell, row: best.row, cy: best.cy });
+      });
+      out.sort(function (a, b) { return a.cy - b.cy; });
+      var sc = out.length ? scroller(out[0].cell) : null;
+      var sc2 = null; // 줄의 조상이 아닌, 표 안에 따로 있는 스크롤 막대
+      if (!sc) {
+        var ds = host.querySelectorAll('div');
+        for (var j = 0; j < ds.length && !sc2; j += 1) {
+          var e2 = ds[j];
+          if (e2.scrollHeight > e2.clientHeight + 8 && /(auto|scroll)/.test(w.getComputedStyle(e2).overflowY)) sc2 = e2;
+        }
+      }
+      var top = Math.max(hb.bottom, 0), bottom = w.innerHeight;
+      if (sc) { var sr = rectOf(sc); top = Math.max(top, sr.top); bottom = Math.min(bottom, sr.bottom); } else bottom = Math.min(bottom, rectOf(host).bottom);
+      var by = {};
+      out.forEach(function (o) {
+        var cr = rectOf(o.cell);
+        var y = cr.top + Math.min(18, cr.height / 2);
+        o.vis = cr.height > 4 && y > top + 1 && y < bottom - 1;
+        if (!(o.no in by)) by[o.no] = o;
+      });
+      return { head: H, host: host, rows: out, by: by, sc: sc, sc2: sc2, top: top, bottom: bottom };
+    }
+    var visSig = function () { var g = grid(); return g ? g.rows.filter(function (r) { return r.vis; }).map(function (r) { return r.no; }).join(',') : ''; };
+    // 표 내리기: 브라우저 스크롤이 있으면 그것을, 없으면 휠 이벤트를 보낸다(스스로 내리는 표)
+    function wheel(g, dy, type) {
+      var vs = g.rows.filter(function (r) { return r.vis; });
+      var tgt = vs.length ? vs[Math.floor(vs.length / 2)].cell : g.host;
+      var r = rectOf(tgt), w = tgt.ownerDocument.defaultView;
+      var x = r.left + Math.min(40, r.width / 3), y = r.top + Math.min(18, r.height / 2);
+      var el = tgt.ownerDocument.elementFromPoint(x, y);
+      if (!el || !(el === tgt || tgt.contains(el))) el = tgt;
+      try { el.dispatchEvent(new w.WheelEvent(type, { deltaY: dy, deltaMode: 0, bubbles: true, cancelable: true, clientX: x, clientY: y, view: w })); } catch (e) { /* 무시 */ }
+    }
+    async function down() {
+      var g = grid();
+      if (!g) return false;
+      var before = visSig();
+      var bars = [g.sc, g.sc2];
+      for (var b = 0; b < bars.length; b += 1) {
+        var sc = bars[b];
+        if (!sc) continue;
+        var t0 = sc.scrollTop;
+        sc.scrollTop = t0 + Math.max(60, (g.bottom - g.top) * 0.75);
+        if (sc.scrollTop !== t0) { await wait(300); if (visSig() !== before) return true; }
+      }
+      var types = ['wheel', 'mousewheel'];
+      for (var i = 0; i < types.length; i += 1) {
+        g = grid();
+        if (!g) return false;
+        wheel(g, Math.max(160, (g.bottom - g.top) * 0.75), types[i]);
+        await wait(300);
+        if (visSig() !== before) return true;
+      }
+      return false;
+    }
+    async function toTop() {
+      var g = grid();
+      if (!g) return;
+      if (g.sc && g.sc.scrollTop > 0) { g.sc.scrollTop = 0; await wait(300); }
+      if (g.sc2 && g.sc2.scrollTop > 0) { g.sc2.scrollTop = 0; await wait(300); }
+      for (var k = 0; k < 3; k += 1) {
+        g = grid();
+        if (!g) return;
+        var before = visSig();
+        wheel(g, -100000, 'wheel');
+        await wait(250);
+        if (visSig() === before) return;
+      }
+    }
+    // 표 전체를 한 번 훑는다: 번호마다 이미 글이 있는지
+    async function survey() {
+      var seen = {};
+      await toTop();
+      for (var k = 0; k < 40; k += 1) {
+        var g = grid();
+        if (!g) break;
+        g.rows.forEach(function (r) { if (!(r.no in seen)) seen[r.no] = cellText(r.cell).trim() ? 1 : 0; });
+        if (!(await down())) break;
+      }
+      await toTop();
+      return seen;
+    }
+
+    // 칸을 눌러 글상자 열기: 칸에 포커스 → 누르기 → 두 번 누르기 → Enter·F2. 처음 된 방법을 기억한다
+    var WAYS = ['focus', 'click', 'dbl', 'key'];
+    var how = null;
+    var tries = [];
+    function focusIn(cell) {
+      if (cell.hasAttribute('tabindex') && cell.tabIndex >= 0) return cell;
+      return cell.querySelector('[tabindex]:not([tabindex="-1"]),a[href],button,textarea,input,select,[contenteditable=""],[contenteditable=true]');
+    }
+    function mouse(el, type, x, y, n) {
+      var w = el.ownerDocument.defaultView;
+      var o = { bubbles: true, cancelable: true, composed: true, view: w, clientX: x, clientY: y, screenX: x, screenY: y, button: 0, buttons: /down/.test(type) ? 1 : 0, detail: n || 1 };
+      var e;
+      try { e = /^pointer/.test(type) ? new w.PointerEvent(type, Object.assign({ pointerId: 1, pointerType: 'mouse', isPrimary: true }, o)) : new w.MouseEvent(type, o); } catch (x1) { e = new w.MouseEvent(type, o); }
+      el.dispatchEvent(e);
+    }
+    function hitIn(cell) {
+      var r = rectOf(cell), d = cell.ownerDocument;
+      var pts = [[r.left + Math.min(40, r.width / 3), r.top + Math.min(18, r.height / 2)], [r.left + r.width / 3, r.top + r.height / 2], [r.left + 6, r.top + 6]];
+      for (var i = 0; i < pts.length; i += 1) {
+        var e = d.elementFromPoint(pts[i][0], pts[i][1]);
+        if (e && (e === cell || cell.contains(e))) return { el: e, x: pts[i][0], y: pts[i][1] };
+      }
+      return { el: cell.querySelector('.cl-text') || cell, x: pts[0][0], y: pts[0][1] };
+    }
+    function key(t, k, code) {
+      var w = t.ownerDocument.defaultView;
+      try {
+        var e = new w.KeyboardEvent('keydown', { key: k, code: k, bubbles: true, cancelable: true });
+        Object.defineProperty(e, 'keyCode', { get: function () { return code; } });
+        Object.defineProperty(e, 'which', { get: function () { return code; } });
+        t.dispatchEvent(e);
+      } catch (x1) { /* 무시 */ }
+    }
+    var cellNo = function (no) { var g = grid(), r = g && g.by[no]; return r ? r.cell : null; };
+    function tap(no, way) {
+      var cell = cellNo(no);
+      if (!cell) return false;
+      if (way === 'focus') {
+        var f = focusIn(cell);
+        if (!f) return false;
+        try { f.focus({ preventScroll: true }); } catch (x1) { return false; }
+        return true;
+      }
+      var p = hitIn(cell), d = cell.ownerDocument;
+      // 진짜 마우스처럼 사건마다 그 자리에 있는 요소에 보낸다(누르면 줄을 새로 그리는 표가 많다)
+      var at = function () {
+        var e = d.elementFromPoint(p.x, p.y);
+        if (e && !(e.closest && e.closest('#' + PANEL))) return e;
+        var c = cellNo(no);
+        return c ? (c.querySelector('.cl-text') || c) : p.el;
+      };
+      var seq = function (n) { ['pointerover', 'mouseover', 'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(function (t) { mouse(at(), t, p.x, p.y, n); }); };
+      if (way === 'click') { seq(1); return true; }
+      if (way === 'dbl') { seq(1); seq(2); mouse(at(), 'dblclick', p.x, p.y, 2); return true; }
+      var t = focusIn(cellNo(no) || cell) || at();
+      try { t.focus({ preventScroll: true }); } catch (x2) { /* 무시 */ }
+      key(t, 'Enter', 13); key(t, 'F2', 113);
+      return true;
+    }
+    // 이 칸 위에 열린 글상자(칸 안에 있거나, 칸 위에 겹쳐 뜬 것)
+    function editorAt(cell) {
+      var d = cell.ownerDocument, cr = rectOf(cell);
+      var ok = function (e) {
+        if (!e || e === d.body || !e.tagName || (e.closest && e.closest('#' + PANEL)) || e.disabled || e.readOnly) return false;
+        if (!(e.tagName === 'TEXTAREA' || (e.tagName === 'INPUT' && /^(?:text|search|)$/i.test(e.getAttribute('type') || '')) || e.isContentEditable)) return false;
+        var r = rectOf(e);
+        if (r.width < 20 || r.height < 10) return false;
+        return Math.min(r.right, cr.right) - Math.max(r.left, cr.left) > 10 && Math.min(r.bottom, cr.bottom) - Math.max(r.top, cr.top) > 6;
+      };
+      if (ok(d.activeElement)) return d.activeElement;
+      var list = d.querySelectorAll('textarea,input,[contenteditable=""],[contenteditable=true]');
+      for (var i = 0; i < list.length; i += 1) if (ok(list[i])) return list[i];
+      return null;
+    }
+    async function openAt(no) {
+      var ways = how ? [how].concat(WAYS.filter(function (x) { return x !== how; })) : WAYS;
+      for (var i = 0; i < ways.length; i += 1) {
+        var g = grid(), r = g && g.by[no];
+        if (!r || !r.vis) return { why: 'hidden' };
+        var ed = editorAt(r.cell);
+        if (ed) return { ed: ed };
+        var log = { way: ways[i], ok: tap(no, ways[i]), ed: false };
+        if (log.ok) {
+          for (var k = 0; k < 10; k += 1) {
+            await wait(40);
+            g = grid(); r = g && g.by[no];
+            if (!r) break;
+            ed = editorAt(r.cell);
+            if (ed) { log.ed = true; tries.push(log); how = ways[i]; return { ed: ed }; }
+          }
+          var a = (r ? r.cell.ownerDocument : D).activeElement;
+          log.active = a ? a.tagName + '.' + String(a.className || '').slice(0, 30) : '';
+        }
+        tries.push(log);
+      }
+      return { why: 'noedit' };
+    }
+    var same = function (a, b) {
+      a = String(a || '').replace(/\s+/g, ''); b = String(b || '').replace(/\s+/g, '');
+      var k = Math.min(b.length, 24);
+      return !b ? !a : a.slice(0, k) === b.slice(0, k);
+    };
+    // 한 줄에 넣기: 글상자를 열어 넣고 나온 뒤(나이스가 칸에 옮겨 적는다) 칸의 글을 다시 읽어 맞는지 본다
+    async function writeRow(no, text) {
+      var o = await openAt(no);
+      if (!o.ed) return o.why;
+      put(o.ed, text);
+      for (var k = 0; k < 4; k += 1) {
+        await wait(k ? 150 : 70);
+        var g = grid(), r = g && g.by[no];
+        if (r && same(cellText(r.cell), text)) return 'ok';
+      }
+      return 'quiet';
+    }
+    // 머리 칸의 이름과 보낸 항목이 맞는지(행발 글을 학기말 종합의견 칸에 넣는 일 막기)
+    function fitsHead(h) {
+      var t = hkey(data.title), k = String(data.kind || ''), hh = hkey(h);
+      if (t && hh.indexOf(t) >= 0) return true;
+      if (/유아발달|발달상황/.test(t)) return /발달상황/.test(hh);
+      if (/^beh/.test(k) || /행동특성/.test(t)) return /행동특성/.test(hh);
+      return !/행동특성/.test(hh);
     }
 
     // ── 작은 창 ──
@@ -217,7 +544,7 @@
     var MAIN = BTN + 'background:#0071e3;color:#fff;';
     var SOFT = BTN + 'background:#f0f0f3;color:#1d1d1f;';
     function paint(html) {
-      box.innerHTML = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><b style="font-size:15px;flex:1">생기부 초안 → 나이스</b><button data-a="close" style="border:0;background:none;font-size:20px;cursor:pointer;color:#86868b" aria-label="닫기">×</button></div>' + html;
+      box.innerHTML = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><b style="font-size:15px;flex:1">생기부 초안 → 나이스' + (VER ? ' <span style="font-weight:400;font-size:12px;color:#86868b">v' + esc(VER) + '</span>' : '') + '</b><button data-a="close" style="border:0;background:none;font-size:20px;cursor:pointer;color:#86868b" aria-label="닫기">×</button></div>' + html;
     }
     box.addEventListener('click', function (e) {
       var a = e.target.closest('[data-a]');
@@ -255,34 +582,58 @@
 
     var plan = null;
     var orderMode = false;
-    function check() {
+    var mode = 'box'; // 'box': 줄마다 글상자 · 'grid': 나이스 4세대 표(고른 칸에만 글상자)
+    var G = null; // 표 방식에서 훑은 결과 { seen: {번호: 글 있음 1/0}, head, no }
+    var SEL_SKIP = /행동|자율|동아리|진로|발달|일상생활|봉사|자유학기/;
+    async function check() {
       doneNos = {};
       overAll = false;
+      headMemo = null;
+      mode = 'box';
       var rs = rows();
-      var by = {};
-      rs.forEach(function (r) { if (r.no != null && !by[r.no]) by[r.no] = r; });
+      var numbered = rs.filter(function (r) { return r.no != null; }).length;
+      // 줄마다 글상자가 없고(번호 읽힌 글상자가 2개 미만) 머리줄이 있는 표면 표 방식
+      if (!orderMode && numbered < 2) {
+        var g = grid();
+        if (g && g.rows.length) {
+          mode = 'grid';
+          paint('<p style="margin:0">나이스 표를 읽는 중입니다…</p>');
+          G = { seen: await survey(), head: textOf(g.head.tx), no: textOf(g.head.no) };
+        }
+      }
       var items = data.items || [];
-      var found = items.filter(function (it) { return by[it.no]; });
-      var miss = items.filter(function (it) { return !by[it.no]; }).map(function (it) { return it.no; });
-      var filled = found.filter(function (it) { return (by[it.no].box.value || '').trim(); }).length;
+      var by = {};
+      var has;
+      if (mode === 'grid') has = function (no) { return no in G.seen; };
+      else {
+        rs.forEach(function (r) { if (r.no != null && !by[r.no]) by[r.no] = r; });
+        has = function (no) { return !!by[no]; };
+      }
+      var found = items.filter(function (it) { return has(it.no); });
+      var miss = items.filter(function (it) { return !has(it.no); }).map(function (it) { return it.no; });
+      var filled = found.filter(function (it) { return mode === 'grid' ? G.seen[it.no] : (by[it.no].box.value || '').trim(); }).length;
       plan = { by: by };
       var scr = screenName();
       var sel = chosen();
       var subj = String(data.title || '');
       var selOk = sel.some(function (s) { return s && subj.indexOf(s) >= 0 || s && s.indexOf(subj) >= 0; });
       var warn = [];
-      if (!rs.length) warn.push('이 화면에서 글을 넣을 칸을 찾지 못했습니다. 나이스에서 입력 화면을 열고 <b>[조회]</b>를 눌러 학생 목록이 보이게 한 뒤 다시 눌러 주세요.');
+      if (mode === 'grid') {
+        if (!found.length) warn.push('나이스 표에서 보낸 번호의 학생을 찾지 못했습니다. 학년·반을 고르고 <b>[조회]</b>를 다시 누른 뒤 단추를 눌러 주세요.');
+        if (!fitsHead(G.head)) warn.push('보낸 항목은 <b>' + esc(subj) + '</b>인데 나이스 표의 글 칸은 <b>' + esc(G.head) + '</b>입니다. 맞는 화면을 열었는지 확인하세요.');
+      } else if (!rs.length) warn.push('이 화면에서 글을 넣을 칸을 찾지 못했습니다. 나이스에서 입력 화면을 열고 <b>[조회]</b>를 눌러 학생 목록이 보이게 한 뒤 다시 눌러 주세요.');
       else if (!found.length && !orderMode) warn.push('입력 칸은 ' + rs.length + '개 있지만 화면에서 학생 번호를 읽지 못했습니다(번호가 그림으로 그려진 화면일 수 있습니다). <b>[위에서부터 차례대로 넣기]</b>를 누르면 첫 칸을 가장 앞 번호 학생으로 보고 차례대로 넣습니다. 전출 학생이 있으면 줄이 밀리니 사이트의 번호 표에서 먼저 표시하세요.');
       if (orderMode) warn.push('<span style="color:#1d1d1f">차례대로 넣기: 칸 ' + rs.length + '개 · 나이스 목록 학생 ' + (data.order || items).length + '명' + (rs.length !== (data.order || items).length ? ' <b style="color:#b3261e">(수가 다릅니다. 앞 3명을 넣어 보고 줄이 맞는지 꼭 확인하세요)</b>' : '') + '</span>');
       if (/학생부자료기록/.test(scr)) warn.push('학생부자료기록 화면은 한 학생에게 칸이 여럿이라 맞지 않습니다. 영역별 화면(자율·자치활동관리, 진로활동관리 등)에서 넣어 주세요.');
       var head = '<div style="background:#f5f5f7;border-radius:10px;padding:10px 12px;margin-bottom:10px">' +
         '<div><b>보낸 항목</b> ' + esc(subj) + (data.klass ? ' · ' + esc(data.klass) : '') + ' · ' + items.length + '명</div>' +
         (scr ? '<div><b>나이스 화면</b> ' + esc(scr) + (sel.length ? ' · ' + esc(sel.filter(Boolean).slice(-3).join(' · ')) : '') + '</div>' : '') +
+        (mode === 'grid' ? '<div><b>넣을 칸</b> ' + esc(G.head) + '</div>' : '') +
         '<div><b>찾은 줄</b> ' + found.length + '명' + (miss.length ? ' · <span style="color:#b3261e">못 찾은 번호 ' + miss.slice(0, 12).join(', ') + (miss.length > 12 ? ' …' : '') + '</span>' : '') + '</div></div>';
-      var note = '<p style="margin:0 0 8px;font-size:13px;color:#515154">' + (sel.length && !selOk && !/행동|자율|동아리|진로/.test(subj) ? '<b style="color:#b3261e">나이스에서 고른 교과가 \'' + esc(subj) + '\'인지 확인하세요.</b> ' : '') +
-        (orderMode ? '위에서부터 칸 차례대로 넣습니다(첫 칸 = ' + (data.order || [])[0] + '번). ' : '번호로 줄을 맞춰 넣습니다. ') + (filled ? '이미 글이 있는 ' + filled + '명은 아래를 켜야 바꿉니다. ' : '') + '넣은 뒤 내용을 읽어 보고 나이스의 <b>[저장]</b>을 직접 누르세요.</p>';
+      var note = '<p style="margin:0 0 8px;font-size:13px;color:#515154">' + (sel.length && !selOk && !SEL_SKIP.test(subj) ? '<b style="color:#b3261e">나이스에서 고른 교과가 \'' + esc(subj) + '\'인지 확인하세요.</b> ' : '') +
+        (orderMode ? '위에서부터 칸 차례대로 넣습니다(첫 칸 = ' + (data.order || [])[0] + '번). ' : '번호로 줄을 맞춰 넣습니다. ') + (mode === 'grid' ? '줄마다 칸을 눌러 넣으므로 넣는 동안 나이스 화면을 건드리지 마세요. ' : '') + (filled ? '이미 글이 있는 ' + filled + '명은 아래를 켜야 바꿉니다. ' : '') + '넣은 뒤 내용을 읽어 보고 나이스의 <b>[저장]</b>을 직접 누르세요.</p>';
       var opt = filled ? '<label style="display:flex;gap:6px;align-items:center;font-size:13px;margin-bottom:8px"><input type="checkbox" data-over> 이미 글이 있는 칸도 바꾸기</label>' : '';
-      var acts = found.length ? '<button data-a="test" style="' + SOFT + '">앞 3명만 넣어 보기</button><button data-a="all" style="' + MAIN + '">모두 넣기</button>' : rs.length ? '<button data-a="order" style="' + MAIN + '">위에서부터 차례대로 넣기</button>' : '';
+      var acts = found.length ? '<button data-a="test" style="' + SOFT + '">앞 3명만 넣어 보기</button><button data-a="all" style="' + MAIN + '">모두 넣기</button>' : rs.length && mode === 'box' ? '<button data-a="order" style="' + MAIN + '">위에서부터 차례대로 넣기</button>' : '';
       paint(head + warn.map(function (w) { return '<p style="margin:0 0 8px;color:#b3261e;font-size:13px">' + w + '</p>'; }).join('') + (found.length ? note + opt : '') + acts +
         '<div><button data-a="again" style="' + SOFT + 'font-weight:500;font-size:12.5px">다시 붙여넣기</button><button data-a="diag" style="' + SOFT + 'font-weight:500;font-size:12.5px">화면 구조 복사</button></div>');
     }
@@ -295,9 +646,10 @@
       busy = true;
       var cb = box.querySelector('[data-over]');
       if (cb) overAll = cb.checked; // 시험 뒤 '나머지 넣기'에도 같은 선택을 쓴다
+      if (mode === 'grid') { goGrid(limit); return; }
       var over = overAll;
       var items = (data.items || []).filter(function (it) { return !doneNos[it.no]; });
-      var res = { put: [], kept: [], miss: [], quiet: [] };
+      var res = { put: [], kept: [], miss: [], quiet: [], fail: [] };
       var want = {};
       items.forEach(function (it) { want[it.no] = it.text; });
       (async function () {
@@ -337,29 +689,113 @@
         report(res, !!limit);
       })();
     }
+    // 표 방식: 위에서부터 보이는 줄을 차례로 넣고, 다 넣으면 표를 내려 이어 간다
+    async function goGrid(limit) {
+      var over = overAll;
+      var want = {};
+      (data.items || []).forEach(function (it) { if (!doneNos[it.no]) want[it.no] = it.text; });
+      var total = Object.keys(want).length;
+      var res = { put: [], kept: [], miss: [], quiet: [], fail: [], stuck: false };
+      paint('<p style="margin:0">나이스 표에 넣는 중입니다… <b data-n>0</b>/' + (limit ? Math.min(limit, total) : total) + '명</p><p style="margin:6px 0 0;font-size:13px;color:#515154">끝날 때까지 나이스 화면을 건드리지 마세요.</p>');
+      box.style.pointerEvents = 'none'; // 창이 칸을 가려 누르기가 빗나가지 않게
+      box.style.opacity = '0.92';
+      try {
+        await toTop();
+        var stale = 0, fails = 0;
+        for (var step = 0; step < 80 && Object.keys(want).length && !res.halt; step += 1) {
+          var g = grid();
+          if (!g) break;
+          var list = g.rows.filter(function (r) { return r.vis && r.no in want; }).map(function (r) { return r.no; });
+          for (var i = 0; i < list.length; i += 1) {
+            var no = list[i];
+            var gg = grid(), rr = gg && gg.by[no];
+            if (!rr || !rr.vis) continue; // 다음 차례에
+            if (cellText(rr.cell).trim() && !over) { res.kept.push(no); doneNos[no] = 1; delete want[no]; continue; }
+            var out = await writeRow(no, want[no]);
+            if (out === 'hidden') continue;
+            delete want[no];
+            if (out === 'noedit') { res.fail.push(no); fails += 1; if (!res.put.length || fails >= 2) { res.stuck = !res.put.length; res.halt = true; break; } continue; }
+            fails = 0;
+            res.put.push(no);
+            doneNos[no] = 1;
+            if (out === 'quiet') res.quiet.push(no);
+            var nEl = box.querySelector('[data-n]');
+            if (nEl) nEl.textContent = res.put.length;
+            if (limit && res.put.length >= limit) break;
+          }
+          if ((limit && res.put.length >= limit) || res.halt || !Object.keys(want).length) break;
+          if (await down()) stale = 0; else { stale += 1; if (stale >= 2) break; }
+        }
+        if (!(limit && res.put.length >= limit) && !res.halt) res.miss = Object.keys(want).map(Number);
+        if (res.halt && !res.stuck) res.left = Object.keys(want).map(Number);
+        await toTop();
+      } catch (e) {
+        res.error = String(e && e.message || e);
+      } finally {
+        box.style.pointerEvents = '';
+        box.style.opacity = '';
+        busy = false;
+      }
+      report(res, !!limit);
+    }
     function report(res, test) {
       var left = (data.items || []).filter(function (it) { return !doneNos[it.no]; }).length;
-      var lines = ['<p style="margin:0 0 6px"><b style="color:#1a7f37">' + res.put.length + '명에게 넣었습니다.</b>' + (test && left ? ' 줄이 맞게 들어갔는지 확인한 뒤 이어서 넣으세요.' : '') + '</p>'];
+      var lines = [];
+      if (res.stuck) {
+        lines.push('<p style="margin:0 0 6px"><b style="color:#b3261e">나이스 표의 칸을 눌러도 글을 쓸 수 있는 상태가 되지 않아 넣지 못했습니다.</b></p>');
+        lines.push('<p style="margin:0 0 6px;font-size:13px">아래 <b>[화면 구조 복사]</b>를 눌러 보내 주시면 고치겠습니다. 그동안은 사이트의 \'다른 방법(키보드 매크로)\'을 쓸 수 있습니다.</p>');
+      } else lines.push('<p style="margin:0 0 6px"><b style="color:#1a7f37">' + res.put.length + '명에게 넣었습니다.</b>' + (test && left ? ' 줄이 맞게 들어갔는지 확인한 뒤 이어서 넣으세요.' : '') + '</p>');
       if (res.kept.length) lines.push('<p style="margin:0 0 6px;font-size:13px">이미 글이 있어 그대로 둔 번호: ' + res.kept.join(', ') + '</p>');
       if (res.miss.length) lines.push('<p style="margin:0 0 6px;font-size:13px;color:#b3261e">줄을 찾지 못한 번호: ' + res.miss.join(', ') + ' (전출·목록 순서를 확인하세요)</p>');
-      if (res.quiet.length) lines.push('<p style="margin:0 0 6px;font-size:13px;color:#b3261e">글자 수(Byte) 표시가 바뀌지 않은 번호: ' + res.quiet.join(', ') + '. 나이스가 입력을 알아차리지 못했을 수 있습니다. 그 칸을 한 번 눌렀다 나오거나 끝에 띄어쓰기를 한 번 넣고 지운 뒤 저장해 보세요.</p>');
-      lines.push('<p style="margin:8px 0;font-size:13px;color:#515154">내용을 읽어 본 뒤 나이스의 <b>[저장]</b>을 누르세요. 저장하지 않으면 들어가지 않습니다.</p>');
-      var acts = (test && left ? '<button data-a="all" style="' + MAIN + '">나머지 ' + left + '명 넣기</button>' : '') + '<button data-a="again" style="' + SOFT + '">다른 항목 붙여넣기</button><button data-a="close" style="' + SOFT + '">닫기</button>';
+      if (res.fail && res.fail.length && !res.stuck) lines.push('<p style="margin:0 0 6px;font-size:13px;color:#b3261e">칸을 열지 못해 넣지 못한 번호: ' + res.fail.join(', ') + (res.left && res.left.length ? ' · 그래서 멈춘 뒤 남은 번호: ' + res.left.join(', ') : '') + '. [화면 구조 복사]를 눌러 보내 주시고, 그 칸은 직접 넣어 주세요.</p>');
+      if (res.quiet.length) lines.push('<p style="margin:0 0 6px;font-size:13px;color:#b3261e">' + (mode === 'grid' ? '넣은 뒤 칸에 글이 보이지 않은 번호: ' : '글자 수(Byte) 표시가 바뀌지 않은 번호: ') + res.quiet.join(', ') + '. 나이스가 입력을 알아차리지 못했을 수 있습니다. 그 칸을 한 번 눌렀다 나오거나 끝에 띄어쓰기를 한 번 넣고 지운 뒤 저장해 보세요.</p>');
+      if (res.error) lines.push('<p style="margin:0 0 6px;font-size:13px;color:#b3261e">도중에 멈췄습니다: ' + esc(res.error) + '</p>');
+      if (!res.stuck) lines.push('<p style="margin:8px 0;font-size:13px;color:#515154">내용을 읽어 본 뒤 나이스의 <b>[저장]</b>을 누르세요. 저장하지 않으면 들어가지 않습니다.</p>');
+      var acts = (test && left && !res.stuck ? '<button data-a="all" style="' + MAIN + '">나머지 ' + left + '명 넣기</button>' : '') +
+        (res.stuck || res.error || (res.fail && res.fail.length) ? '<button data-a="diag" style="' + MAIN + '">화면 구조 복사</button>' : '') +
+        '<button data-a="again" style="' + SOFT + '">다른 항목 붙여넣기</button><button data-a="close" style="' + SOFT + '">닫기</button>';
       paint(lines.join('') + acts);
     }
     // 문제 알리기용: 화면 구조(이름은 가린다)
+    function sig(el, depth) {
+      if (!el || !el.tagName) return '';
+      var r = rectOf(el);
+      var cls = typeof el.className === 'string' ? el.className.trim().split(/\s+/).slice(0, 3).join('.') : '';
+      var s = el.tagName.toLowerCase() + (cls ? '.' + cls : '') + (el.getAttribute('role') ? '[' + el.getAttribute('role') + ']' : '') + (el.hasAttribute('tabindex') ? '{t' + el.getAttribute('tabindex') + '}' : '') + (el.isContentEditable ? '{ce}' : '') + ' ' + Math.round(r.width) + 'x' + Math.round(r.height);
+      if (depth > 0 && el.children.length) s += ' > (' + Array.prototype.slice.call(el.children, 0, 4).map(function (c) { return sig(c, depth - 1); }).join(' | ') + ')';
+      return s;
+    }
     function diag() {
-      var mask = function (s) { return String(s || '').replace(/[가-힣]{2,5}/g, function (w) { return /^(?:번호|성명|삭제|저장|조회|학년|학기|반|순번|Byte|특기사항|종합의견|행동특성|교과|참고자료|가져오기)$/.test(w) ? w : '○○'; }).slice(0, 160); };
+      var mask = function (s) { return String(s || '').replace(/[가-힣]{2,5}/g, function (w) { return /^(?:번호|성명|삭제|저장|조회|학년|학기|반|순번|Byte|특기사항|종합의견|행동특성|학기말|교과|참고자료|가져오기|글자수|위탁|세부능력|발달상황|활동상황)$/.test(w) ? w : '○○'; }).slice(0, 160); };
       var ds = docs();
       var rs = rows();
+      var g = null;
+      try { headMemo = null; g = grid(); } catch (e) { g = null; }
+      var a = D.activeElement;
       var info = {
+        ver: VER,
+        mode: mode,
         url: W.location.host + W.location.pathname,
         frames: ds.length,
         textareas: ds.map(function (d) { return d.querySelectorAll('textarea').length; }),
         inputs: ds.map(function (d) { return d.querySelectorAll('input[type=text],input:not([type])').length; }),
         editable: ds.map(function (d) { return d.querySelectorAll('[contenteditable=""],[contenteditable=true]').length; }),
+        gridRows: ds.map(function (d) { return d.querySelectorAll('.cl-grid-row').length + '/' + d.querySelectorAll('[role=row]').length + '/' + d.querySelectorAll('tr').length; }),
         screen: screenName(),
-        rows: rs.slice(0, 4).map(function (r) {
+        grid: g ? {
+          head: kids(g.head.row).map(function (c) { return mask(textOf(c)).slice(0, 16); }),
+          no: mask(textOf(g.head.no)), tx: mask(textOf(g.head.tx)),
+          rows: g.rows.length, vis: g.rows.filter(function (r) { return r.vis; }).length, nos: g.rows.slice(0, 10).map(function (r) { return r.no; }),
+          sc: g.sc ? sig(g.sc, 0) + ' ' + Math.round(g.sc.scrollTop) + '/' + g.sc.scrollHeight : null,
+          host: sig(g.host, 0),
+          cell: g.rows[0] ? sig(g.rows[0].cell, 3) : null,
+          kids: g.rows[0] ? kids(g.rows[0].row).map(function (c) { return sig(c, 0); }) : null,
+        } : null,
+        how: how,
+        tries: tries.slice(-8),
+        active: a ? sig(a, 0) : '',
+        cpr: W.cpr ? Object.keys(W.cpr).slice(0, 16) : typeof W.cpr,
+        rows: rs.slice(0, 3).map(function (r) {
           return { attrs: mask(attrTokens(r.row, r.box).join(' ')), imgs: r.row.querySelectorAll('img,canvas,svg').length, html: mask(r.row.outerHTML.replace(/<textarea[\s\S]*?<\/textarea>/g, '<textarea/>').slice(0, 300)), no: r.no, tag: r.row.tagName + '.' + String(r.row.className || '').slice(0, 40), text: mask(tokensIn(r.row).join(' ')), beside: mask(besideTokens(r.box, r.row).join(' ')), box: r.box.tagName + '.' + String(r.box.className || '').slice(0, 40) + ' #' + String(r.box.id || '').slice(0, 30) };
         }),
       };
@@ -369,9 +805,22 @@
       return info;
     }
     start();
-    return { rows: rows, diag: diag, box: box };
+    return { rows: rows, grid: grid, diag: diag, box: box };
   }
   N.directRun = run;
   // 즐겨찾기 단추에 넣을 주소
-  N.bookmarklet = () => 'javascript:' + encodeURIComponent('(' + run.toString() + ')();void 0');
+  // 즐겨찾기 주소를 짧게: 주석·들여쓰기를 빼고, 한글은 \uXXXX로(주소에서 %XX 세 벌보다 짧다).
+  // 주소에 그대로 둘 수 없는 것(% # 줄바꿈)만 %로 바꾼다. 줄바꿈은 지키므로 세미콜론 없는 줄도 그대로 돈다.
+  const pack = (src) => src.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('//')).map((l) => {
+    l = l.replace(/\/\* [^*]* \*\//g, '');
+    const i = l.indexOf(' // ');
+    if (i < 0) return l;
+    const code = l.slice(0, i);
+    const even = (q) => (code.split(q).length - 1) % 2 === 0;
+    return code.indexOf('\\') < 0 && even("'") && even('"') ? code.trimEnd() : l;
+  }).join('\n').replace(/[^\x00-\x7e]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+  const enc = (s) => s.replace(/[%#\n\r\t]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'));
+  N.packed = () => pack(run.toString());
+  // 판 번호를 함께 넣어, 나이스 창 머리에 어느 판의 단추인지 보이게 한다(고친 판이 나오면 단추를 다시 끌어다 놓는다)
+  N.bookmarklet = () => 'javascript:' + enc('(' + N.packed() + ')(' + JSON.stringify({ ver: S.version || '' }) + ');void 0');
 })(typeof window !== 'undefined' ? window : globalThis);

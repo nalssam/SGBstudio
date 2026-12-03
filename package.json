@@ -1,6 +1,6 @@
 {
   "name": "saenggibu-draft-studio",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "private": true,
   "description": "성취기준과 평가 기준에 따라 수준을 정하면 생활기록부 초안이 이어지는 교사용 도구",
   "license": "MIT",
@@ -8,7 +8,7 @@
     "build": "node tools/build.mjs",
     "serve": "node tools/serve.mjs",
     "test": "node tests/unit-korean.mjs && node tests/unit-parse.mjs && node tests/unit-recognize.mjs && node tests/unit-evidence.mjs && node tests/unit-engine.mjs && node tests/unit-polish.mjs && node tests/unit-overlap.mjs && node tests/unit-ai.mjs && node tests/unit-levels.mjs && node tests/unit-neis.mjs",
-    "test:e2e": "node tests/e2e.cjs && node tests/e2e-io.cjs && node tests/e2e-ai.cjs && node tests/e2e-overlap.cjs && node tests/e2e-neis-direct.cjs && node tests/e2e-kinder-special.cjs",
+    "test:e2e": "node tests/e2e.cjs && node tests/e2e-io.cjs && node tests/e2e-ai.cjs && node tests/e2e-overlap.cjs && node tests/e2e-neis-direct.cjs && node tests/e2e-kinder-special.cjs && node tests/e2e-neis4.cjs",
     "fixtures": "node tests/make-fixtures.cjs"
   }
 }

@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>가짜 나이스 4세대 표 (테스트용)</title>
+<!--
+  나이스 4세대 화면(eXBuilder6) 흉내 — 즐겨찾기 단추 시험용. 진짜 나이스가 아니다.
+  2026-12 실제 화면에서 본 것:
+   · 줄은 .cl-grid-row, 칸은 줄의 자식 div, 글자는 .cl-text. 머리줄도 .cl-grid-row.
+   · 글 칸은 줄마다 글상자(textarea)가 있지 않다. 지금 고른 줄에만 textarea.cl-text 가 있고 나머지는 같은 모양의 div.
+   · 문서 전체의 textarea 는 2개(고른 줄 1 + 숨은 1). 21명 중 화면에 보이는 6~7줄만 그린다(가상 스크롤).
+   · 글자수 칸은 'N Byte'. 저장은 [저장] 단추.
+  주소 뒤 ?로 바꾼다:
+   screen=beh|sem   행동특성및종합의견 | 학기말종합의견
+   act=click|pointer|focus|dbl|none   글상자가 열리는 방식(mousedown | pointerdown | 칸에 포커스 | 두 번 누르기 | 안 열림)
+   start=none   처음부터 아무 줄에도 글상자가 없다(기본은 1번 줄에 하나)
+   scroll=native|wheel|bar   표 내리기(브라우저 스크롤 | 휠 이벤트를 받아 스스로 옮김 | 줄과 따로 있는 스크롤 막대)
+   n=21  gone=3  prefill=5   학생 수, 목록에 줄이 없는 번호, 이미 글이 있는 번호
+-->
+<style>
+  :root { --blue:#3d7bf7; --line:#d9dde3; --head:#f4f6f9; --sel:#e8f0fd; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font: 13px/1.4 "Noto Sans KR", "Malgun Gothic", sans-serif; color: #222; background: #fff; overflow: hidden; }
+  .app { height: 100%; position: relative; }
+  .gnb { height: 32px; background: var(--blue); color: #fff; display: flex; align-items: center; gap: 12px; padding: 0 16px 0 210px; font-size: 13px; }
+  .gnb .sp { flex: 1; }
+  .gnb .pill { background: #fff; color: #1b3d8f; border-radius: 3px; padding: 2px 8px; font-weight: 700; }
+  .menu { height: 44px; display: flex; align-items: center; gap: 30px; padding-left: 210px; border-bottom: 1px solid var(--line); font-size: 16px; }
+  .menu .on { color: var(--blue); text-decoration: underline; }
+  .logo { position: absolute; left: 14px; top: 8px; width: 180px; font: 700 15px/1.2 sans-serif; color: #444; }
+  .wrap { display: flex; height: calc(100% - 76px); min-height: 0; }
+  .rail { width: 46px; border-right: 1px solid var(--line); background: #f7f8fa; }
+  .lnb { width: 228px; border-right: 1px solid var(--line); }
+  .lnb div { padding: 9px 12px; border-bottom: 1px solid var(--line); font-weight: 600; }
+  .lnb .on { color: var(--blue); background: #eef3fd; }
+  .lnb .sub { font-weight: 400; padding-left: 18px; color: #333; }
+  main { flex: 1; padding: 12px 22px 0; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+  .title-main .cl-text { font: 700 20px/1.3 sans-serif; border-left: 4px solid var(--blue); padding-left: 10px; margin: 4px 0 12px; }
+  .search { background: #f4f5f7; border-radius: 4px; padding: 10px 16px; display: flex; gap: 40px; align-items: center; margin-bottom: 14px; }
+  .search label { color: #c0392b; font-weight: 600; margin-right: 6px; }
+  .cl-combobox { display: inline-flex; align-items: center; justify-content: space-between; width: 100px; height: 28px; border: 1px solid #c8ccd2; border-radius: 3px; background: #fff; padding: 0 6px; }
+  .cl-combobox::after { content: "⌄"; color: #555; }
+  .bar { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+  .bar b { font-size: 16px; margin-right: 10px; }
+  .bar .sp { flex: 1; }
+  .cl-button { background: #3d7bf7; color: #fff; border-radius: 3px; padding: 6px 10px; cursor: pointer; user-select: none; }
+  .cl-button.dark { background: #263046; }
+  .cl-grid { border: 1px solid var(--line); flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; outline: none; }
+  .cl-grid-header .cl-grid-row { background: var(--head); border-bottom: 1px solid var(--line); height: 36px; }
+  .cl-grid-row { display: flex; align-items: stretch; }
+  .cl-grid-cell { border-right: 1px solid #eceef2; display: flex; align-items: center; justify-content: center; overflow: hidden; flex: none; }
+  .cl-grid-cell.hide { width: 0; border: 0; padding: 0; }
+  .cl-grid-detail { position: relative; flex: 1; min-height: 0; }
+  .native .cl-grid-detail { overflow-y: auto; }
+  .wheel .cl-grid-detail, .sbar .cl-grid-detail { overflow: hidden; }
+  .vscroll { position: absolute; right: 0; top: 37px; bottom: 0; width: 14px; overflow-y: auto; }
+  .sort { color: #3d7bf7; font-size: 10px; }
+  .cl-grid-detail .cl-grid-row { position: absolute; left: 0; right: 0; height: 80px; border-bottom: 1px solid #eceef2; }
+  .cl-grid-detail .cl-grid-row.cl-selected { background: var(--sel); }
+  .txt { flex: 1 1 auto; padding: 4px; }
+  .cl-textarea { position: relative; width: 100%; height: 100%; border: 1px solid #9aa2ad; border-radius: 3px; background: #fff; overflow: hidden; }
+  .cl-textarea::before { content: ""; position: absolute; left: 0; top: 0; border-style: solid; border-width: 6px 6px 0 0; border-color: #e53935 transparent transparent transparent; }
+  .cl-textarea .cl-text { width: 100%; height: 100%; padding: 6px 8px; white-space: pre-wrap; text-align: left; overflow: hidden; font: inherit; border: 0; resize: none; outline: none; display: block; }
+  .cl-textarea.cl-focus { border-color: var(--blue); }
+  a.cl-text-wrapper { color: #222; text-decoration: underline; }
+  .chk { width: 16px; height: 16px; border: 1px solid #888; border-radius: 3px; display: inline-block; background: #fff; }
+  .vbar { position: absolute; right: 2px; top: 40px; bottom: 4px; width: 6px; }
+  .vbar i { position: absolute; left: 0; right: 0; background: #888; border-radius: 3px; }
+  .toast { position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%); background: #222; color: #fff; padding: 8px 14px; border-radius: 6px; display: none; }
+  .tabs { height: 34px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 8px; padding-left: 10px; background: #f4f6fa; }
+  .tabs span { background: #fff; border: 1px solid var(--line); padding: 3px 10px; }
+  .helper { position: absolute; left: -10000px; top: 0; width: 1px; height: 1px; opacity: 0; }
+</style></head>
+<body>
+<div class="app" role="application" id="uuid-7m">
+  <div class="logo">가짜 나이스 4세대<br><span style="font-size:11px;font-weight:400">테스트용 · 진짜 나이스 아님</span></div>
+  <div class="gnb"><span class="pill">○○초등학교</span><span>테스트 교사</span><span class="sp"></span><span>59분 55초</span><span>로그아웃</span></div>
+  <div class="menu"><span>업무분장설정업무</span><span class="on">학급담임</span><span>동아리담임</span><span>정보공시(작성자)</span></div>
+  <div class="wrap">
+    <div class="rail"></div>
+    <div class="lnb" id="lnb"></div>
+    <main>
+      <div class="cl-control cl-output title-main"><div class="cl-text" id="ttl"></div></div>
+      <div class="search" id="search"></div>
+      <div class="bar"><b id="cap"></b><span>Total <span id="total"></span></span><span class="sp"></span><span id="btns"></span></div>
+      <div class="cl-control cl-grid" role="grid" tabindex="0" id="grid">
+        <div class="cl-grid-header"><div class="cl-grid-row" role="row" id="hrow"></div></div>
+        <div class="cl-grid-detail" id="detail"><div class="cl-grid-body" id="body" style="position:relative"></div></div>
+        <div class="vbar" id="vbar" hidden><i id="thumb"></i></div>
+        <div class="vscroll" id="vscroll" hidden><div id="vspace"></div></div>
+      </div>
+      <div class="tabs"><span>초기화면</span><span id="tabname"></span></div>
+    </main>
+  </div>
+  <textarea class="cl-text helper" tabindex="-1" aria-hidden="true"></textarea>
+  <div class="toast" id="toast"></div>
+</div>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var SCREEN = q.get('screen') || 'beh';
+  var ACT = q.get('act') || 'click';
+  var SCROLL = q.get('scroll') || 'native';
+  var N = +(q.get('n') || 21);
+  var GONE = (q.get('gone') || '').split(',').filter(Boolean).map(Number);
+  var PREFILL = (q.get('prefill') || '').split(',').filter(Boolean).map(Number);
+  var RH = 80;
+  var NAMES = ['가온', '나래', '다온', '라온', '마루', '바다', '사랑', '아라', '자람', '차오', '카이', '타라', '파랑', '하늘', '가람', '나봄', '다솜', '라희', '마음', '보람', '새봄', '아름', '이슬', '한결', '해솔'];
+  var model = [];
+  for (var i = 1; i <= N; i += 1) if (GONE.indexOf(i) < 0) model.push({ no: i, name: '김' + NAMES[(i - 1) % NAMES.length], text: PREFILL.indexOf(i) >= 0 ? '이미 쓴 글' : '', dirty: false });
+
+  var beh = SCREEN === 'beh';
+  var COLS = beh
+    ? [['hide', 0, ''], ['chk', 50, '<span class="chk"></span>'], ['no', 80, '번호'], ['name', 120, '성명'], ['txt', 0, '행동특성 및 종합의견'], ['byte', 140, '글자수'], ['wt', 100, '위탁']]
+    : [['hide', 0, ''], ['chk', 50, '<span class="chk"></span>'], ['no', 150, '반/번호 <span class="sort">▲</span>'], ['name', 300, '성명'], ['ref', 118, '참고자료'], ['txt', 0, '학기말 종합의견']];
+  var TITLE = beh ? '행동특성및종합의견' : '학기말종합의견';
+  document.getElementById('ttl').textContent = TITLE;
+  document.getElementById('tabname').textContent = TITLE;
+  document.getElementById('cap').textContent = beh ? '행동특성 및 종합의견 - 학교생활기록부 반영기록' : '';
+  document.getElementById('total').textContent = model.length;
+  document.getElementById('lnb').innerHTML = beh
+    ? '<div>창의적체험활동</div><div>수상경력</div><div class="on">행동특성및종합의견</div><div class="sub">행동특성및종합의견</div>'
+    : '<div>평가계획</div><div class="on">학생평가</div><div class="sub">교과평가</div><div class="sub" style="color:#3d7bf7">학기말종합의견</div><div class="sub">교과학습발달상황</div>';
+  var combos = beh ? [['학년도', '2026'], ['학년', '3'], ['반', '5']] : [['학년도', '2026'], ['학기', '2'], ['학년', '3'], ['반', '5'], ['교과(목)', q.get('subj') || '국어']];
+  document.getElementById('search').innerHTML = combos.map(function (c) { return '<span><label>*' + c[0] + '</label><span class="cl-control cl-combobox" role="combobox" aria-label="' + c[0] + ', ' + c[1] + '"><span class="cl-text">' + c[1] + '</span></span></span>'; }).join('') + '<span style="flex:1"></span><span class="cl-control cl-button" role="button"><span class="cl-text">조회</span></span>';
+  document.getElementById('btns').innerHTML = (beh ? ['-', '+', '엑셀내려받기', '엑셀업로드', '문자열바꾸기', '저장', '삭제', '일괄적용', '출력'] : ['+', '-', '예시문조회', '문자열바꾸기', '저장', '삭제', '출력'])
+    .map(function (b) { return '<span class="cl-control cl-button' + (b === '삭제' ? ' dark' : '') + '" role="button" data-b="' + b + '"><span class="cl-text">' + b + '</span></span>'; }).join(' ');
+
+  var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var bytes = function (s) { var b = 0; s = String(s || ''); for (var k = 0; k < s.length; k += 1) { var c = s.charCodeAt(k); b += c === 10 ? 2 : c > 127 ? 3 : 1; } return b; };
+  var grid = document.getElementById('grid');
+  var detail = document.getElementById('detail');
+  var body = document.getElementById('body');
+  grid.classList.add(SCROLL === 'wheel' ? 'wheel' : SCROLL === 'bar' ? 'sbar' : 'native');
+  var CUSTOM = SCROLL === 'wheel' || SCROLL === 'bar'; // 줄을 스스로 옮겨 그리는 표
+
+  var hrow = document.getElementById('hrow');
+  hrow.innerHTML = COLS.map(function (c) { return '<div class="cl-grid-cell' + (c[0] === 'hide' ? ' hide' : c[0] === 'txt' ? ' txt' : '') + '" role="columnheader" style="' + (c[1] ? 'width:' + c[1] + 'px' : '') + '"><div class="cl-text">' + c[2] + '</div></div>'; }).join('') + '<div style="width:14px;flex:none"></div>';
+
+  var sel = 0;
+  var editing = q.get('start') === 'none' ? null : 0; // 처음 화면: 1번 줄을 고른 채로 그 줄에만 글상자가 있다
+  var off = 0; // 휠 방식의 내린 거리
+  body.style.height = (model.length * RH) + 'px';
+
+  function view() { return CUSTOM ? off : detail.scrollTop; }
+  function cellHtml(c, r, i) {
+    var w = c[1] ? 'width:' + c[1] + 'px' : '';
+    var inner = '';
+    if (c[0] === 'chk') inner = '<span class="chk" role="checkbox" aria-checked="false"></span>';
+    else if (c[0] === 'no') inner = beh ? '<div class="cl-text">' + r.no + '</div>' : '<a class="cl-text-wrapper"><span class="cl-text">' + r.no + '</span></a>';
+    else if (c[0] === 'name') inner = beh ? '<a class="cl-text-wrapper"><span class="cl-text">' + esc(r.name) + '</span></a>' : '<div class="cl-text">' + esc(r.name) + '</div>';
+    else if (c[0] === 'ref') inner = '<span class="cl-control cl-button" role="button"><span class="cl-text">조회/가져오기</span></span>';
+    else if (c[0] === 'byte') inner = '<div class="cl-text" data-byte>' + bytes(r.text) + ' Byte</div>';
+    else if (c[0] === 'txt') {
+      if (editing === i) inner = '<div class="cl-control cl-textarea cl-focus"><textarea class="cl-text" data-i="' + i + '"></textarea></div>';
+      else inner = '<div class="cl-control cl-textarea"' + (ACT === 'focus' ? ' tabindex="0"' : '') + ' data-i="' + i + '"><div class="cl-text">' + esc(r.text) + '</div></div>';
+    }
+    return '<div class="cl-grid-cell' + (c[0] === 'hide' ? ' hide' : c[0] === 'txt' ? ' txt' : '') + '" role="gridcell" data-col="' + c[0] + '" style="' + w + '">' + inner + '</div>';
+  }
+  function render() {
+    var top = view();
+    var h = detail.clientHeight;
+    var a = Math.max(0, Math.floor(top / RH) - 1);
+    var b = Math.min(model.length - 1, Math.ceil((top + h) / RH));
+    var html = '';
+    for (var i = a; i <= b; i += 1) {
+      var y = i * RH - (CUSTOM ? off : 0);
+      html += '<div class="cl-grid-row' + (sel === i ? ' cl-selected' : '') + '" role="row" data-i="' + i + '" style="top:' + y + 'px">' + COLS.map(function (c) { return cellHtml(c, model[i], i); }).join('') + '</div>';
+    }
+    body.innerHTML = html;
+    var ta = body.querySelector('textarea');
+    if (ta) {
+      ta.value = model[editing].text;
+      ta.addEventListener('input', function () { var bc = ta.closest('.cl-grid-row').querySelector('[data-byte]'); if (bc) bc.textContent = bytes(ta.value) + ' Byte'; });
+      ta.addEventListener('blur', function () { commit(ta); });
+      ta.addEventListener('keydown', function (e) {
+        if (e.key === 'Tab') { e.preventDefault(); var nx = editing + 1; commit(ta); if (nx < model.length) start(nx, true); }
+      });
+    }
+    var vb = document.getElementById('vbar');
+    vb.hidden = SCROLL !== 'wheel';
+    if (SCROLL === 'wheel') {
+      var tot = model.length * RH;
+      var th = document.getElementById('thumb');
+      th.style.height = Math.max(20, (h / tot) * (detail.clientHeight)) + 'px';
+      th.style.top = ((off / Math.max(1, tot - h)) * (detail.clientHeight - parseFloat(th.style.height))) + 'px';
+    }
+  }
+  function commit(ta) {
+    var i = +ta.getAttribute('data-i');
+    if (editing !== i) return;
+    var v = ta.value;
+    if (v !== model[i].text) { model[i].text = v; model[i].dirty = true; }
+    editing = null;
+    render();
+  }
+  function start(i, focus) {
+    if (editing != null && editing !== i) { var old = body.querySelector('textarea'); if (old) commit(old); }
+    sel = i;
+    editing = i;
+    render();
+    var ta = body.querySelector('textarea');
+    if (ta && focus) ta.focus({ preventScroll: true });
+  }
+  function txtCell(e) { var c = e.target.closest && e.target.closest('[data-col="txt"]'); return c ? +c.closest('.cl-grid-row').getAttribute('data-i') : null; }
+  function rowOfEv(e) { var r = e.target.closest && e.target.closest('.cl-grid-row[data-i]'); return r ? +r.getAttribute('data-i') : null; }
+
+  if (ACT === 'click') detail.addEventListener('mousedown', function (e) { var i = txtCell(e); if (i == null) { var r = rowOfEv(e); if (r != null) { sel = r; render(); } return; } if (e.target.tagName === 'TEXTAREA') return; e.preventDefault(); start(i, true); });
+  if (ACT === 'pointer') detail.addEventListener('pointerdown', function (e) { var i = txtCell(e); if (i == null || e.target.tagName === 'TEXTAREA') return; e.preventDefault(); start(i, true); });
+  if (ACT === 'dbl') {
+    detail.addEventListener('mousedown', function (e) { var r = rowOfEv(e); if (r != null && e.target.tagName !== 'TEXTAREA') { sel = r; render(); } });
+    detail.addEventListener('dblclick', function (e) { var i = txtCell(e); if (i != null) start(i, true); });
+  }
+  if (ACT === 'focus') detail.addEventListener('focusin', function (e) { if (e.target.tagName === 'TEXTAREA') return; var c = e.target.closest('.cl-textarea[data-i]'); if (c) start(+c.getAttribute('data-i'), true); });
+
+  function moveTo(v) {
+    var max = Math.max(0, model.length * RH - detail.clientHeight);
+    var was = off;
+    off = Math.max(0, Math.min(max, v));
+    if (off !== was) { if (editing != null) { var ta = body.querySelector('textarea'); if (ta) commit(ta); } render(); }
+  }
+  var vs = document.getElementById('vscroll');
+  if (SCROLL === 'wheel') detail.addEventListener('wheel', function (e) { e.preventDefault(); moveTo(off + e.deltaY); }, { passive: false });
+  else if (SCROLL === 'bar') {
+    // 스크롤 막대는 줄들과 따로 있는 요소. 휠은 막대로 넘긴다
+    vs.hidden = false;
+    document.getElementById('vspace').style.height = (model.length * RH + 37) + 'px';
+    vs.addEventListener('scroll', function () { moveTo(vs.scrollTop); });
+    detail.addEventListener('wheel', function (e) { e.preventDefault(); vs.scrollTop += e.deltaY; }, { passive: false });
+  } else detail.addEventListener('scroll', render);
+  window.addEventListener('resize', render);
+
+  var toast = document.getElementById('toast');
+  document.getElementById('btns').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-b]');
+    if (!b || b.getAttribute('data-b') !== '저장') return;
+    var ta = body.querySelector('textarea');
+    if (ta) commit(ta);
+    var n = model.filter(function (r) { return r.dirty; }).length;
+    model.forEach(function (r) { r.dirty = false; });
+    toast.textContent = n ? '저장되었습니다. (' + n + '건)' : '저장할 내용이 없습니다.';
+    toast.style.display = 'block';
+  });
+  window.__neis = { model: model, dirty: function () { return model.filter(function (r) { return r.dirty; }).length; } };
+  render();
+})();
+</script>
+</body></html>
