@@ -5,6 +5,7 @@
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, cpSync, rmSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Script } from 'node:vm';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(join(root, p), 'utf8');
@@ -67,6 +68,8 @@ const SHARE = [
 const NOSCRIPT = '<noscript><p style="padding:24px">이 도구는 자바스크립트가 켜져 있어야 동작합니다.</p></noscript>';
 
 writeFileSync(join(dist, 'app.css'), css);
+// 문법이 틀린 채로 올라가 사이트가 통째로 멈추지 않게(따옴표 하나로도 생긴다)
+try { new Script(js, { filename: 'app.js' }); } catch (e) { console.error('app.js 문법 오류: ' + e.message + '\n' + String(e.stack).split('\n').slice(0, 4).join('\n')); process.exit(1); }
 writeFileSync(join(dist, 'app.js'), js);
 writeFileSync(join(dist, 'index.html'), `<!doctype html>
 <html lang="ko">

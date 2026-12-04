@@ -151,6 +151,94 @@ const one = (s) => s.replace(/\n+/g, ' / ');
     await p2.close();
   }
 
+  // ── 6) 전출로 나이스 번호가 중간에 빈 반 ──
+  // 4학년 1반처럼: 나이스 줄 1~10·12~22(Total 21), 11번은 전학
+  const textOf = (m, no) => (m.find((r) => r.no === no) || {}).text || '';
+  {
+    // 6-1) 사이트는 1~21번(학생 수 21): 번호대로인지 차례대로인지 물어야 한다
+    const page = await open('screen=sem&n=22&gone=11');
+    await paste(page, payload('국어', 'subj:국어', ALL));
+    const p1 = await panel(page);
+    check('빈 번호: 나이스 번호와 엇갈림을 알리고 묻는다', /나이스에 빈 번호가 있습니다/.test(p1) && /나이스에 11번이 없습니다/.test(p1) && /나이스 번호 1~10, 12~22 \(21명\)/.test(p1), one(p1).slice(0, 260));
+    check('빈 번호: 고르기 전에는 넣는 단추가 없다', (await page.locator('#sgb-neis-panel [data-a="all"]').count()) === 0 && (await page.locator('#sgb-neis-panel [data-a="al-shift"]').count()) === 1);
+    check('빈 번호: 나이스 12번(이름) 칸에 들어갈 글을 두 방식으로 보여 준다', /나이스 12번 김\S+ 칸에 들어갈 글/.test(p1) && /번호대로: 「12번 학생/.test(p1) && /차례대로: 「11번 학생/.test(p1), one(p1).match(/나이스 12번[^/]*/)?.[0]);
+    await page.locator('#sgb-neis-panel [data-a="al-shift"]').click();
+    const p2 = await panel(page);
+    check('차례대로 고르면: 바뀌는 곳(10·12·13번) 3명 넣어 보기 단추', /바뀌는 곳 3명 넣어 보기\(나이스 10·12·13번\)/.test(p2) && /찾은 줄 21명/.test(p2), one(p2).slice(0, 200));
+    await press(page, 'test');
+    let m = await model(page);
+    check('넣어 보기: 나이스 10번 ← 10번 글, 12번 ← 11번 글, 13번 ← 12번 글만', textOf(m, 10) === say(10) && textOf(m, 12) === say(11) && textOf(m, 13) === say(12) && m.filter((r) => r.text).length === 3, JSON.stringify(m.filter((r) => r.text).map((r) => r.no + '←' + r.text.slice(0, 3))));
+    await press(page, 'all');
+    m = await model(page);
+    const nos = m.map((r) => r.no); // 나이스 줄 번호 차례
+    const bad = nos.filter((no, i) => textOf(m, no) !== say(i + 1));
+    check('차례대로 모두: 나이스 k번째 줄 ← 사이트 k번 글(나이스 22번 ← 21번 글)', !bad.length && textOf(m, 22) === say(21) && (await page.evaluate(() => window.__neis.dirty())) === 21, JSON.stringify(bad));
+    check('끝나면 당겨 넣었다고 알린다', /차례대로 당겨 넣었습니다: 사이트 11번 글 → 나이스 12번부터/.test(await panel(page)));
+    await page.close();
+  }
+  {
+    // 6-2) 같은 반에서 '번호대로'를 고르면: 11번 글은 넣지 않고 나이스 22번은 비운다
+    const page = await open('screen=sem&n=22&gone=11');
+    await paste(page, payload('국어', 'subj:국어', ALL));
+    await page.locator('#sgb-neis-panel [data-a="al-num"]').click();
+    const p1 = await panel(page);
+    check('번호대로 고르면: 못 찾은 번호 11 · 나이스 22번은 비워 둠', /못 찾은 번호 11/.test(p1) && /앞 3명만 넣어 보기/.test(p1), one(p1).slice(0, 200));
+    await press(page, 'all');
+    const m = await model(page);
+    check('번호대로 모두: 12번 ← 12번 글, 22번은 비어 있다', textOf(m, 12) === say(12) && textOf(m, 21) === say(21) && textOf(m, 22) === '' && /줄을 찾지 못한 번호: 11/.test(await panel(page)));
+    await page.close();
+  }
+  {
+    // 6-3) 사이트가 1~22번(11번 초안도 있음): 엇갈림이 한쪽뿐이면 묻지 않고 번호대로
+    const page = await open('screen=beh&n=22&gone=11');
+    await paste(page, payload('행동특성 및 종합의견', 'beh', Array.from({ length: 22 }, (_, i) => i + 1)));
+    const p1 = await panel(page);
+    check('사이트 번호가 나이스보다 하나 많을 뿐이면 묻지 않는다(11번은 넣지 않음)', !/빈 번호가 있습니다/.test(p1) && /못 찾은 번호 11/.test(p1) && /전출 등\)이라 넣지 않습니다/.test(p1), one(p1).slice(0, 200));
+    await press(page, 'all');
+    const m = await model(page);
+    check('1~10·12~22번 모두 제 번호 글', m.every((r) => r.text === say(r.no)));
+    await page.close();
+  }
+  {
+    // 6-4) 사이트 번호 표에서 11번을 '목록에 줄 없음'으로 표시해 보낸 경우: 묻지 않는다
+    const page = await open('screen=beh&n=22&gone=11');
+    const items = Array.from({ length: 22 }, (_, i) => i + 1).map((no) => (no === 11 ? { no, act: 'g', why: 'gone' } : { no, act: 'p', text: say(no) }));
+    await paste(page, N.payload({ col: { id: 'beh', title: '행동특성 및 종합의견' }, items }, { klass: '4학년 1반' }));
+    const p1 = await panel(page);
+    check('사이트에서 11번을 목록에 줄 없음으로 표시했으면 그대로 맞는다', !/빈 번호/.test(p1) && !/못 찾은 번호/.test(p1) && /찾은 줄 21명/.test(p1), one(p1).slice(0, 200));
+    await page.close();
+  }
+  {
+    // 6-5) 세 명이 빠진 반: 나이스 1~6·8~14·16~19·21~23(20명), 사이트 1~20번
+    const page = await open('screen=beh&n=23&gone=7,15,20');
+    const sites = Array.from({ length: 20 }, (_, i) => i + 1);
+    await paste(page, payload('행동특성 및 종합의견', 'beh', sites));
+    const p1 = await panel(page);
+    check('세 명이 빠져도 묻는다(나이스에 7, 15, 20번이 없음)', /나이스에 7, 15, 20번이 없습니다/.test(p1), one(p1).slice(0, 220));
+    await page.locator('#sgb-neis-panel [data-a="al-shift"]').click();
+    await press(page, 'all');
+    const m = await model(page);
+    const want = { 6: 6, 8: 7, 14: 13, 16: 14, 19: 17, 21: 18, 23: 20 };
+    const bad = Object.keys(want).filter((no) => textOf(m, +no) !== say(want[no]));
+    check('차례대로: 6←6, 8←7, 16←14, 21←18, 23←20번 글', !bad.length && m.every((r) => r.text), JSON.stringify(bad));
+    await page.close();
+  }
+  {
+    // 6-6) 표를 끝까지 못 내린 화면: 다 읽지 못했다고 알리고, 빈 번호를 따지지 않는다
+    const page = await open('screen=sem&n=22&gone=11&scroll=dead');
+    await paste(page, payload('국어', 'subj:국어', ALL));
+    const p1 = await panel(page);
+    check('Total보다 적게 읽으면 알리고(21명 중 몇 명만), 빈 번호를 묻지 않는다', /나이스 표는 21명인데 \d+명/.test(p1) && !/빈 번호가 있습니다/.test(p1), one(p1).slice(0, 260));
+    const info = await page.evaluate(() => {
+      let got = '';
+      navigator.clipboard.writeText = (t) => { got = t; return Promise.resolve(); };
+      document.querySelector('#sgb-neis-panel [data-a="diag"]').click();
+      return JSON.parse(got.replace(/^SGB-NEIS-DIAG /, ''));
+    });
+    check('화면 구조 복사: 읽은 번호·Total·내린 방법이 담긴다', info.ne && info.ne.total === 21 && info.ne.n < 21 && info.moved === 'none' && info.sent && info.sent.n === 21, JSON.stringify({ ne: info.ne, moved: info.moved, sent: info.sent }));
+    await page.close();
+  }
+
   check('페이지 오류 없음', !errors.length, errors.slice(0, 3).join(' | '));
   await browser.close();
   server.close();

@@ -5,3 +5,4 @@ samples/
 *.log
 # 빌드 결과(node tools/build.mjs로 만든다)
 dist/
+.work/

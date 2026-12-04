@@ -11,7 +11,7 @@
    screen=beh|sem   행동특성및종합의견 | 학기말종합의견
    act=click|pointer|focus|dbl|none   글상자가 열리는 방식(mousedown | pointerdown | 칸에 포커스 | 두 번 누르기 | 안 열림)
    start=none   처음부터 아무 줄에도 글상자가 없다(기본은 1번 줄에 하나)
-   scroll=native|wheel|bar   표 내리기(브라우저 스크롤 | 휠 이벤트를 받아 스스로 옮김 | 줄과 따로 있는 스크롤 막대)
+   scroll=native|wheel|bar|dead   표 내리기(브라우저 스크롤 | 휠 이벤트를 받아 스스로 옮김 | 줄과 따로 있는 스크롤 막대 | 안 내려감)
    n=21  gone=3  prefill=5   학생 수, 목록에 줄이 없는 번호, 이미 글이 있는 번호
 -->
 <style>
@@ -129,8 +129,8 @@
   var grid = document.getElementById('grid');
   var detail = document.getElementById('detail');
   var body = document.getElementById('body');
-  grid.classList.add(SCROLL === 'wheel' ? 'wheel' : SCROLL === 'bar' ? 'sbar' : 'native');
-  var CUSTOM = SCROLL === 'wheel' || SCROLL === 'bar'; // 줄을 스스로 옮겨 그리는 표
+  grid.classList.add(SCROLL === 'wheel' || SCROLL === 'dead' ? 'wheel' : SCROLL === 'bar' ? 'sbar' : 'native');
+  var CUSTOM = SCROLL === 'wheel' || SCROLL === 'bar' || SCROLL === 'dead'; // 줄을 스스로 옮겨 그리는 표(dead: 아무것도 받지 않아 안 내려감)
 
   var hrow = document.getElementById('hrow');
   hrow.innerHTML = COLS.map(function (c) { return '<div class="cl-grid-cell' + (c[0] === 'hide' ? ' hide' : c[0] === 'txt' ? ' txt' : '') + '" role="columnheader" style="' + (c[1] ? 'width:' + c[1] + 'px' : '') + '"><div class="cl-text">' + c[2] + '</div></div>'; }).join('') + '<div style="width:14px;flex:none"></div>';

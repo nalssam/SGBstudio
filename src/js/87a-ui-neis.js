@@ -89,7 +89,7 @@
           h('li', null, h('b', null, '나이스에서 '), `${plan.col.title}의 입력 화면을 열고 [조회]를 눌러 학생 목록을 띄웁니다.`),
           h('li', null, h('b', null, '여기서 '), U.btn('나이스용 복사', { kind: 'primary', small: true, icon: 'copy', disabled: !c.paste, onClick: async () => U.toast((await S.copy(N.payload(plan, meta))) ? `${plan.col.title} ${c.paste}명의 글을 복사했습니다. 나이스에서 즐겨찾기 단추를 누르고 Ctrl+V 하세요.` : '복사하지 못했습니다.', 'good') }), ' 를 누릅니다.'),
           h('li', null, h('b', null, '나이스에서 즐겨찾기의 [생기부→나이스]를 누르고 '), '뜬 창에 Ctrl+V 합니다. 앞 3명만 넣어 보고 맞으면 [모두 넣기], 다 읽어 본 뒤 나이스의 [저장]을 직접 누릅니다.')),
-        h('p', { class: 'tiny muted' }, '나이스 화면의 학생 번호를 읽어 그 줄의 칸에 넣으므로 줄이 밀리지 않습니다. 나이스 4세대처럼 칸을 눌러야 글상자가 생기는 표(행동특성및종합의견·학기말종합의견 등)는 줄마다 칸을 눌러 넣고 표를 내려 가므로, 넣는 동안 나이스 화면을 건드리지 마세요. 인터넷으로 아무것도 보내지 않고, 넣은 글을 저장하지도 않습니다. 학교 지침상 자동 입력이 제한되는지는 먼저 확인하세요. 안 들어가면 창의 [화면 구조 복사]를 눌러 보내 주세요.'));
+        h('p', { class: 'tiny muted' }, '나이스 화면의 학생 번호를 읽어 그 줄의 칸에 넣으므로 줄이 밀리지 않습니다. 나이스 4세대처럼 칸을 눌러야 글상자가 생기는 표(행동특성및종합의견·학기말종합의견 등)는 줄마다 칸을 눌러 넣고 표를 내려 가므로, 넣는 동안 나이스 화면을 건드리지 마세요. 전출로 나이스 번호가 중간에 비어 사이트 번호와 엇갈리면, 창에서 “번호대로”와 “차례대로 당겨 넣기” 중 하나를 고르게 하고 그 학생 칸에 어느 글이 들어갈지 미리 보여 줍니다. 인터넷으로 아무것도 보내지 않고, 넣은 글을 저장하지도 않습니다. 학교 지침상 자동 입력이 제한되는지는 먼저 확인하세요. 안 들어가면 창의 [화면 구조 복사]를 눌러 보내 주세요.'));
       const actions = h('div', { class: 'row' },
         U.btn('스크립트 받기 (.ahk)', { kind: 'primary', icon: 'download', disabled: !ready || keysBad || editBad || saveBad, onClick: async () => { const f = file(); saved(await S.save(f.name, f.text, 'text/plain;charset=utf-8'), '스크립트를'); } }),
         U.btn('스크립트 복사', { icon: 'copy', disabled: !ready || keysBad || editBad || saveBad, onClick: async () => U.toast((await S.copy(file().text)) ? '복사했습니다. 메모장에 붙여넣어 .ahk 파일로 저장하세요(인코딩 UTF-8).' : '복사하지 못했습니다.') }),
